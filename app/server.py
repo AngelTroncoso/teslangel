@@ -648,7 +648,8 @@ DASHBOARD_HTML = """<!DOCTYPE html>
           <div style="margin-top:4px;"><strong data-i18n="lbl_mujoco_ws">MuJoCo Local Subscribe WS:</strong> <code id="ws-sub-url">--</code></div>
           <div class="btn-row" style="margin-top:8px;">
             <a class="pill" style="text-decoration:none;color:var(--accent);" href="https://colab.research.google.com/github/AngelTroncoso/teslangel/blob/main/notebooks/openpilot_colab_gpu.ipynb" target="_blank" rel="noopener">Colab T4</a>
-            <a class="pill" style="text-decoration:none;color:var(--accent);" href="https://www.kaggle.com/kernels/welcome" target="_blank" rel="noopener">Kaggle GPU</a>
+            <a class="pill" style="text-decoration:none;color:var(--accent);" href="https://www.kaggle.com/code/angeltroncoso/teslangel-openpilot-metadrive-gpu" target="_blank" rel="noopener">Kaggle GPU</a>
+            <a class="pill" style="text-decoration:none;color:var(--accent);" href="https://huggingface.co/spaces/AngelGabrielTroncoso/teslangel-openpilot" target="_blank" rel="noopener">HF Space</a>
             <a class="pill" style="text-decoration:none;color:var(--accent);" href="https://angeltroncoso.github.io/teslangel/" target="_blank" rel="noopener">GitHub Pages</a>
             <a class="pill" style="text-decoration:none;color:var(--accent);" href="https://render.com/deploy?repo=https://github.com/AngelTroncoso/teslangel" target="_blank" rel="noopener">Render Free</a>
           </div>

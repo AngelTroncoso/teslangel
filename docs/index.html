@@ -34,7 +34,7 @@
     }
     h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
     .sub { color: var(--muted); margin: 4px 0 0; font-size: 0.92rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; margin-bottom: 16px; }
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
       box-shadow: 0 8px 24px rgba(0,0,0,0.28);
@@ -57,15 +57,21 @@
     a.btn:hover, button:hover { border-color: var(--accent); background: #1e3152; }
     a.btn.primary, button.primary { background: #0284c7; border-color: var(--accent); color: #fff; }
     a.btn.success, button.success { background: #15803d; border-color: var(--green); color: #fff; }
-    input, select {
+    input {
       font-family: inherit; font-size: 0.88rem; padding: 8px 10px; border-radius: 8px;
       border: 1px solid var(--border); background: #0b111d; color: var(--text);
     }
-    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+    .telemetry-layout { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; margin-top: 12px; }
+    @media (max-width: 820px) { .telemetry-layout { grid-template-columns: 1fr; } }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     @media (max-width: 640px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .metric { background: var(--card-alt); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
     .metric-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
     .metric-val { font-size: 1.15rem; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+    .viz-box {
+      background: var(--card-alt); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    }
     .node-row {
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
       padding: 8px 10px; border-radius: 8px; background: #0b111d; border: 1px solid var(--border);
@@ -79,58 +85,75 @@
   <div class="wrap">
     <header>
       <div>
-        <h1>Teslangel — Portal Web Multi-Cloud Gratuito</h1>
-        <p class="sub">Orquestación sin costos: GitHub Pages + GHCR + Hugging Face Spaces + Render/Koyeb + Colab T4 + Kaggle GPU + MuJoCo</p>
+        <h1>Teslangel — OpenPilot Multi-Cloud Portal</h1>
+        <p class="sub">Arquitectura 100% gratuita: Hugging Face Space + GitHub Pages + GHCR + Render/Koyeb Free + Colab T4 + Kaggle GPU + MuJoCo</p>
       </div>
       <div class="btn-row" style="margin-top:0;">
         <span class="pill"><span class="dot" id="ws-dot"></span><span id="ws-status">WS: Desconectado</span></span>
-        <a class="btn primary" href="https://angelgabrieltroncoso-teslangel-openpilot.hf.space" target="_blank" rel="noopener">Abrir Hub HF Space</a>
+        <a class="btn primary" href="https://github.com/AngelTroncoso/teslangel" target="_blank" rel="noopener">Repo GitHub</a>
       </div>
     </header>
 
     <div class="grid">
       <section class="card">
         <h2>Lanzadores Cloud Gratuitos <span class="pill">$0 / mes</span></h2>
-        <p class="muted">Abre los notebooks GPU en la nube o despliega mirrors gratuitos del backend FastAPI + WebSocket:</p>
+        <p class="muted">Ejecuta OpenPilot + MetaDrive en GPUs gratuitas o despliega el backend FastAPI/WebSocket sin tarjeta:</p>
         <div class="btn-row">
           <a class="btn primary" href="https://colab.research.google.com/github/AngelTroncoso/teslangel/blob/main/notebooks/openpilot_colab_gpu.ipynb" target="_blank" rel="noopener">Google Colab (GPU T4)</a>
-          <a class="btn primary" href="https://www.kaggle.com/kernels/welcome" target="_blank" rel="noopener">Kaggle (GPU T4 x2 / P100)</a>
-          <a class="btn" href="https://huggingface.co/spaces/AngelGabrielTroncoso/teslangel-openpilot" target="_blank" rel="noopener">Hugging Face Space</a>
+          <a class="btn primary" href="https://www.kaggle.com/code/angeltroncoso/teslangel-openpilot-metadrive-gpu" target="_blank" rel="noopener">Kaggle Notebook (GPU)</a>
+          <a class="btn" href="https://huggingface.co/spaces/AngelGabrielTroncoso/teslangel-openpilot" target="_blank" rel="noopener">HF Space Portal</a>
           <a class="btn" href="https://render.com/deploy?repo=https://github.com/AngelTroncoso/teslangel" target="_blank" rel="noopener">1-Click Render Free</a>
           <a class="btn" href="https://app.koyeb.com/deploy?type=docker&amp;image=ghcr.io/angeltroncoso/teslangel-openpilot:latest&amp;name=teslangel-openpilot&amp;ports=7860;http;/&amp;env%5BAUTO_CLONE_ON_START%5D=0&amp;env%5BALLOW_RUNTIME_CLONE%5D=0" target="_blank" rel="noopener">1-Click Koyeb Free</a>
           <a class="btn" href="https://github.com/codespaces/new?repo=AngelTroncoso/teslangel" target="_blank" rel="noopener">GitHub Codespaces</a>
         </div>
         <p class="muted" style="margin-top:12px;">
-          En Kaggle usa <strong>File → Import Notebook → GitHub</strong> con <code>AngelTroncoso/teslangel</code> rama <code>main</code> y archivo <code>notebooks/openpilot_kaggle_gpu.ipynb</code>.
+          Imagen pública Docker: <code>ghcr.io/angeltroncoso/teslangel-openpilot:latest</code> · Notebook Kaggle: <code>openpilot_kaggle_gpu.ipynb</code>.
         </p>
       </section>
 
       <section class="card">
-        <h2>Backend Activo &amp; Nodos Cloud <span class="pill" id="active-health">Comprobando...</span></h2>
+        <h2>Backend WebSocket / FastAPI Activo <span class="pill" id="active-health">Modo Local Listo</span></h2>
         <div class="btn-row" style="margin-top:0; margin-bottom:10px;">
-          <input id="hub-url" type="url" style="flex:1; min-width:210px;" value="https://angelgabrieltroncoso-teslangel-openpilot.hf.space" aria-label="Backend Hub URL" />
+          <input id="hub-url" type="url" style="flex:1; min-width:210px;" value="https://teslangel-openpilot-hub.onrender.com" aria-label="Backend Hub URL" />
           <button id="btn-connect" class="primary" type="button">Conectar</button>
         </div>
         <div id="nodes-list"></div>
-        <div class="muted">También puedes pegar aquí la URL de tu mirror Render, Koyeb o un túnel <code>https://*.trycloudflare.com</code> de Colab/Kaggle.</div>
+        <div class="muted">Pega aquí la URL de Render Free, Koyeb Free o un túnel gratuito <code>https://*.trycloudflare.com</code> iniciado en Colab/Kaggle.</div>
       </section>
     </div>
 
     <section class="card">
       <h2>Telemetría en Tiempo Real <span class="pill" id="engaged-pill">DISENGAGED</span></h2>
-      <div class="btn-row" style="margin-top:0; margin-bottom:10px;">
-        <button id="btn-demo-start" class="success" type="button">Simular Telemetría Demo</button>
+      <div class="btn-row" style="margin-top:0;">
+        <button id="btn-local-demo" class="success" type="button">Demo Local (Sin Backend)</button>
+        <button id="btn-demo-start" class="primary" type="button">Demo Remoto (/api/demo/start)</button>
         <button id="btn-demo-stop" type="button">Detener Demo</button>
         <button id="btn-cars" type="button">Consultar opendbc (/api/cars)</button>
         <span class="muted" id="cars-summary"></span>
       </div>
-      <div class="metrics">
-        <div class="metric"><div class="metric-label">vEgo</div><div class="metric-val" id="t-vego">0.00 m/s</div></div>
-        <div class="metric"><div class="metric-label">aEgo</div><div class="metric-val" id="t-aego">0.00 m/s²</div></div>
-        <div class="metric"><div class="metric-label">steeringAngleDeg</div><div class="metric-val" id="t-steer">0.00°</div></div>
-        <div class="metric"><div class="metric-label">laneCurvature</div><div class="metric-val" id="t-curv">0.00000</div></div>
-        <div class="metric"><div class="metric-label">engaged</div><div class="metric-val" id="t-engaged">false</div></div>
-        <div class="metric"><div class="metric-label">source</div><div class="metric-val" id="t-source" style="font-size:0.92rem;">--</div></div>
+      <div class="telemetry-layout">
+        <div class="metrics">
+          <div class="metric"><div class="metric-label">vEgo</div><div class="metric-val" id="t-vego">0.00 m/s</div></div>
+          <div class="metric"><div class="metric-label">aEgo</div><div class="metric-val" id="t-aego">0.00 m/s²</div></div>
+          <div class="metric"><div class="metric-label">steeringAngleDeg</div><div class="metric-val" id="t-steer">0.00°</div></div>
+          <div class="metric"><div class="metric-label">laneCurvature</div><div class="metric-val" id="t-curv">0.00000</div></div>
+          <div class="metric"><div class="metric-label">engaged</div><div class="metric-val" id="t-engaged">false</div></div>
+          <div class="metric"><div class="metric-label">source</div><div class="metric-val" id="t-source" style="font-size:0.92rem;">--</div></div>
+        </div>
+        <div class="viz-box">
+          <svg width="120" height="120" viewBox="0 0 120 120" aria-label="Indicador de dirección">
+            <circle cx="60" cy="60" r="50" fill="none" stroke="#334155" stroke-width="8" />
+            <g id="steer-wheel" transform="rotate(0 60 60)">
+              <circle cx="60" cy="60" r="44" fill="none" stroke="#38bdf8" stroke-width="4" />
+              <line x1="16" y1="60" x2="104" y2="60" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" />
+              <line x1="60" y1="60" x2="60" y2="104" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" />
+              <circle cx="60" cy="18" r="4" fill="#22c55e" />
+            </g>
+          </svg>
+          <svg width="100%" height="64" viewBox="0 0 300 64" preserveAspectRatio="none" aria-label="Gráfica de velocidad">
+            <polyline id="spark-line" fill="none" stroke="#38bdf8" stroke-width="2.5" points="0,32 300,32" />
+          </svg>
+        </div>
       </div>
     </section>
   </div>
@@ -138,17 +161,59 @@
   <script>
     (function () {
       const DEFAULT_NODES = [
-        { name: "Hugging Face Space (16 GB RAM)", url: "https://angelgabrieltroncoso-teslangel-openpilot.hf.space" },
-        { name: "Render Free Mirror", url: "https://teslangel-openpilot-hub.onrender.com" }
+        { name: "Render Free Backend (FastAPI + WS)", url: "https://teslangel-openpilot-hub.onrender.com" }
       ];
       const hubInput = document.getElementById("hub-url");
       const saved = localStorage.getItem("teslangel_hub_url");
-      if (saved) hubInput.value = saved;
+      if (saved && !saved.includes("hf.space")) hubInput.value = saved;
 
       let ws = null;
+      let localTimer = null;
+      let localStep = 0;
+      const speedHistory = [];
 
       function currentBase() {
         return hubInput.value.trim().replace(/\/+$/, "");
+      }
+
+      function renderFrame(f) {
+        if (!f) return;
+        const vEgo = Number(f.vEgo || 0);
+        const aEgo = Number(f.aEgo || 0);
+        const steer = Number(f.steeringAngleDeg || 0);
+        const curv = Number(f.laneCurvature || 0);
+        const engaged = Boolean(f.engaged);
+
+        document.getElementById("t-vego").textContent = vEgo.toFixed(2) + " m/s";
+        document.getElementById("t-aego").textContent = aEgo.toFixed(2) + " m/s²";
+        document.getElementById("t-steer").textContent = steer.toFixed(2) + "°";
+        document.getElementById("t-curv").textContent = curv.toFixed(5);
+        document.getElementById("t-engaged").textContent = String(engaged);
+        document.getElementById("t-source").textContent = String(f.source || "--");
+
+        const ep = document.getElementById("engaged-pill");
+        ep.textContent = engaged ? "ENGAGED" : "DISENGAGED";
+        ep.style.borderColor = engaged ? "#22c55e" : "#f59e0b";
+
+        document.getElementById("steer-wheel").setAttribute("transform", "rotate(" + steer.toFixed(1) + " 60 60)");
+        speedHistory.push(vEgo);
+        if (speedHistory.length > 50) speedHistory.shift();
+        if (speedHistory.length >= 2) {
+          const maxV = Math.max(35, ...speedHistory);
+          const pts = speedHistory.map((v, i) => {
+            const x = (i / (speedHistory.length - 1)) * 300;
+            const y = 58 - (Math.max(0, v) / maxV) * 52;
+            return x.toFixed(1) + "," + y.toFixed(1);
+          }).join(" ");
+          document.getElementById("spark-line").setAttribute("points", pts);
+        }
+      }
+
+      function stopLocalDemo() {
+        if (localTimer) {
+          clearInterval(localTimer);
+          localTimer = null;
+        }
       }
 
       async function probeNode(node) {
@@ -171,7 +236,7 @@
             badge.textContent = "HTTP " + res.status;
           }
         } catch (_) {
-          badge.textContent = "Inactivo / Sin desplegar";
+          badge.textContent = "Sin desplegar / Dormido";
         }
         return row;
       }
@@ -189,10 +254,11 @@
         }
         try {
           const res = await fetch(custom + "/health", { mode: "cors" });
+          if (!res.ok) throw new Error("HTTP " + res.status);
           const data = await res.json();
-          document.getElementById("active-health").textContent = "OK · " + (data.os || "Cloud");
+          document.getElementById("active-health").textContent = "Backend OK · " + (data.os || "Cloud");
         } catch (_) {
-          document.getElementById("active-health").textContent = "Sin respuesta";
+          document.getElementById("active-health").textContent = "Backend inactivo (usa Demo Local o despliega Render/Koyeb)";
         }
       }
 
@@ -201,6 +267,7 @@
           try { ws.close(); } catch (_) {}
         }
         const base = currentBase();
+        if (!base) return;
         localStorage.setItem("teslangel_hub_url", base);
         const wsUrl = base.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:") + "/ws/telemetry?role=subscriber";
         const dot = document.getElementById("ws-dot");
@@ -208,52 +275,71 @@
         st.textContent = "WS: Conectando...";
         dot.className = "dot";
 
-        ws = new WebSocket(wsUrl);
-        ws.onopen = () => {
-          dot.className = "dot ok";
-          st.textContent = "WS: Conectado";
-        };
-        ws.onmessage = (ev) => {
-          try {
-            const f = JSON.parse(ev.data);
-            if (f && f.vEgo !== undefined) {
-              document.getElementById("t-vego").textContent = Number(f.vEgo).toFixed(2) + " m/s";
-              document.getElementById("t-aego").textContent = Number(f.aEgo || 0).toFixed(2) + " m/s²";
-              document.getElementById("t-steer").textContent = Number(f.steeringAngleDeg || 0).toFixed(2) + "°";
-              document.getElementById("t-curv").textContent = Number(f.laneCurvature || 0).toFixed(5);
-              document.getElementById("t-engaged").textContent = String(Boolean(f.engaged));
-              document.getElementById("t-source").textContent = String(f.source || "--");
-              const ep = document.getElementById("engaged-pill");
-              ep.textContent = f.engaged ? "ENGAGED" : "DISENGAGED";
-              ep.style.borderColor = f.engaged ? "#22c55e" : "#f59e0b";
-            }
-          } catch (_) {}
-        };
-        ws.onclose = () => {
+        try {
+          ws = new WebSocket(wsUrl);
+          ws.onopen = () => {
+            stopLocalDemo();
+            dot.className = "dot ok";
+            st.textContent = "WS: Conectado";
+          };
+          ws.onmessage = (ev) => {
+            try {
+              const f = JSON.parse(ev.data);
+              if (f && f.vEgo !== undefined) renderFrame(f);
+            } catch (_) {}
+          };
+          ws.onclose = () => {
+            dot.className = "dot err";
+            st.textContent = "WS: Sin backend activo";
+          };
+        } catch (_) {
           dot.className = "dot err";
-          st.textContent = "WS: Desconectado";
-        };
+          st.textContent = "WS: Error URL";
+        }
       }
 
       document.getElementById("btn-connect").addEventListener("click", () => {
         refreshNodes();
         connectWs();
       });
+      document.getElementById("btn-local-demo").addEventListener("click", () => {
+        stopLocalDemo();
+        localTimer = setInterval(() => {
+          localStep += 1;
+          const phase = localStep * 0.25;
+          renderFrame({
+            vEgo: 24.5 + 2.5 * Math.sin(phase * 0.5),
+            aEgo: 0.65 * Math.cos(phase * 0.5),
+            steeringAngleDeg: 14.0 * Math.sin(phase),
+            laneCurvature: 0.0022 * Math.sin(phase),
+            engaged: true,
+            source: "browser-demo"
+          });
+        }, 120);
+      });
       document.getElementById("btn-demo-start").addEventListener("click", async () => {
+        stopLocalDemo();
         await fetch(currentBase() + "/api/demo/start", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ steps: 60, interval_ms: 150, source: "pages-demo" })
+          body: JSON.stringify({ steps: 60, interval_ms: 150, source: "portal-demo" })
         });
       });
       document.getElementById("btn-demo-stop").addEventListener("click", async () => {
-        await fetch(currentBase() + "/api/demo/stop", { method: "POST" });
+        stopLocalDemo();
+        try {
+          await fetch(currentBase() + "/api/demo/stop", { method: "POST" });
+        } catch (_) {}
       });
       document.getElementById("btn-cars").addEventListener("click", async () => {
-        const res = await fetch(currentBase() + "/api/cars");
-        const data = await res.json();
-        document.getElementById("cars-summary").textContent =
-          data.opendbc_present ? (data.total_models + " modelos / " + data.total_brands + " marcas") : (data.message || "No clonado");
+        try {
+          const res = await fetch(currentBase() + "/api/cars");
+          const data = await res.json();
+          document.getElementById("cars-summary").textContent =
+            data.opendbc_present ? (data.total_models + " modelos / " + data.total_brands + " marcas") : (data.message || "No clonado");
+        } catch (_) {
+          document.getElementById("cars-summary").textContent = "Conecta un backend FastAPI primero";
+        }
       });
 
       refreshNodes();

@@ -1,10 +1,13 @@
-name: Sync Repository to Hugging Face Space
+name: Sync Static Portal to Hugging Face Space
 
 on:
   push:
     branches:
       - main
       - master
+    paths:
+      - "docs/**"
+      - ".github/workflows/sync-huggingface.yml"
   workflow_dispatch:
 
 permissions:
@@ -31,16 +34,40 @@ jobs:
       - name: Checkout repository
         if: steps.check.outputs.configured == 'true'
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          lfs: true
 
-      - name: Sync repository to Hugging Face Space
+      - name: Upload free Static Space portal to Hugging Face
         if: steps.check.outputs.configured == 'true'
-        uses: huggingface/hub-sync@v0.4.0
-        with:
-          github_repo_id: ${{ github.repository }}
-          huggingface_repo_id: ${{ steps.check.outputs.space_id }}
-          hf_token: ${{ secrets.HF_TOKEN }}
-          repo_type: space
-          space_sdk: docker
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_ID: ${{ steps.check.outputs.space_id }}
+        run: |
+          python3 -m pip install --no-cache-dir huggingface_hub
+          python3 - <<'PY'
+          import os, tempfile
+          from pathlib import Path
+          from huggingface_hub import HfApi
+
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          space_id = os.environ["HF_SPACE_ID"]
+          api.create_repo(repo_id=space_id, repo_type="space", space_sdk="static", exist_ok=True)
+          with tempfile.TemporaryDirectory() as tmp:
+              tmp_dir = Path(tmp)
+              (tmp_dir / "README.md").write_text(
+                  "---\ntitle: Teslangel OpenPilot Cloud Hub\nemoji: 🚗\ncolorFrom: blue\n"
+                  "colorTo: indigo\nsdk: static\napp_file: index.html\npinned: false\n---\n\n"
+                  "# Teslangel OpenPilot Cloud Portal (Static Space)\n",
+                  encoding="utf-8",
+                  newline="\n",
+              )
+              (tmp_dir / "index.html").write_text(
+                  Path("docs/index.html").read_text(encoding="utf-8"),
+                  encoding="utf-8",
+                  newline="\n",
+              )
+              api.upload_folder(
+                  folder_path=str(tmp_dir),
+                  repo_id=space_id,
+                  repo_type="space",
+                  commit_message="Sync static portal from GitHub",
+              )
+          PY

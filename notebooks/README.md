@@ -21,7 +21,8 @@ Esta carpeta contiene los notebooks listos para ejecutar **commaai/openpilot** y
 
 ## 2. Kaggle Notebooks (NVIDIA T4 / P100 GPU)
 
-- **Archivo**: [`openpilot_kaggle_gpu.ipynb`](openpilot_kaggle_gpu.ipynb)
+- **Notebook publicado**: [`https://www.kaggle.com/code/angeltroncoso/teslangel-openpilot-metadrive-gpu`](https://www.kaggle.com/code/angeltroncoso/teslangel-openpilot-metadrive-gpu)
+- **Archivo fuente**: [`openpilot_kaggle_gpu.ipynb`](openpilot_kaggle_gpu.ipynb)
 - **Cómo importarlo en Kaggle**:
   1. Entra a [kaggle.com/code](https://www.kaggle.com/code) y haz clic en **New Notebook**.
   2. En el menú superior elige **File → Import Notebook**.
@@ -62,9 +63,9 @@ PC Local Windows — MuJoCo Studio (robotics_bridge)
 ```
 
 ### Pasos para conectarlo
-1. **En el notebook (Colab o Kaggle)**, ve a la celda de **Streaming de telemetría** y verifica la variable (también configurable con Secrets de Colab/Kaggle):
+1. **En el notebook (Colab o Kaggle)**, ve a la celda de **Streaming de telemetría** y verifica la variable (apunta por defecto a Render Free, o a `TESLANGEL_TUNNEL_URL` si activaste `ENABLE_CLOUDFLARED = True`):
    ```python
-   HF_SPACE_URL = "https://angelgabrieltroncoso-teslangel-openpilot.hf.space"
+   HF_SPACE_URL = "https://teslangel-openpilot-hub.onrender.com"
    ```
    El notebook convierte automáticamente `https://` a `wss://` y publica tramas JSON con el formato:
    ```json

@@ -93,12 +93,14 @@ def space_id_to_runtime_url(space_id: str) -> str:
 
 
 def deploy_huggingface(cfg: dict[str, str], *, dry_run: bool = False) -> dict[str, Any]:
-    """Create and upload the Docker Space on Hugging Face Hub."""
+    """Create and upload the Hugging Face Space (Docker if permitted, else free Static portal)."""
     token = cfg.get("HF_TOKEN", "").strip()
     if not token:
         return {"status": "skipped", "reason": "HF_TOKEN not set"}
 
+    import tempfile
     from huggingface_hub import HfApi  # type: ignore
+    from huggingface_hub.errors import HfHubHTTPError  # type: ignore
 
     api = HfApi(token=token)
     who = api.whoami()
@@ -117,44 +119,95 @@ def deploy_huggingface(cfg: dict[str, str], *, dry_run: bool = False) -> dict[st
             "runtime_url": runtime_url,
         }
 
-    api.create_repo(
-        repo_id=space_id,
-        repo_type="space",
-        space_sdk="docker",
-        exist_ok=True,
-        private=False,
-    )
-    api.upload_folder(
-        folder_path=str(REPO_ROOT),
-        repo_id=space_id,
-        repo_type="space",
-        ignore_patterns=[
-            ".git",
-            ".git/*",
-            ".env",
-            ".env.*",
-            "__pycache__",
-            "__pycache__/*",
-            "**/__pycache__/*",
-            ".venv",
-            ".venv/*",
-            "venv",
-            "venv/*",
-            "*.pyc",
-            ".pytest_cache",
-            ".pytest_cache/*",
-            "openpilot",
-            "openpilot/*",
-        ],
-        commit_message="Deploy Teslangel OpenPilot Cloud Hub",
-    )
-    return {
+    ignore = [
+        ".git",
+        ".git/*",
+        ".env",
+        ".env.*",
+        "__pycache__",
+        "__pycache__/*",
+        "**/__pycache__/*",
+        ".venv",
+        ".venv/*",
+        "venv",
+        "venv/*",
+        "*.pyc",
+        ".pytest_cache",
+        ".pytest_cache/*",
+        "openpilot",
+        "openpilot/*",
+    ]
+
+    try:
+        api.create_repo(
+            repo_id=space_id,
+            repo_type="space",
+            space_sdk="docker",
+            exist_ok=True,
+            private=False,
+        )
+        api.upload_folder(
+            folder_path=str(REPO_ROOT),
+            repo_id=space_id,
+            repo_type="space",
+            ignore_patterns=ignore,
+            commit_message="Deploy Teslangel OpenPilot Cloud Hub (Docker)",
+        )
+        sdk_used = "docker"
+        note = None
+    except HfHubHTTPError as exc:
+        if exc.response is None or exc.response.status_code != 402:
+            raise
+        # Free accounts without HF PRO get 402 on new Docker/Gradio Spaces; Static Spaces are 100% free.
+        api.create_repo(
+            repo_id=space_id,
+            repo_type="space",
+            space_sdk="static",
+            exist_ok=True,
+            private=False,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            static_readme = (
+                "---\n"
+                "title: Teslangel OpenPilot Cloud Hub\n"
+                "emoji: 🚗\n"
+                "colorFrom: blue\n"
+                "colorTo: indigo\n"
+                "sdk: static\n"
+                "app_file: index.html\n"
+                "pinned: false\n"
+                "---\n\n"
+                "# Teslangel OpenPilot Cloud Portal (Static Space)\n\n"
+                "Portal web gratuito en Hugging Face Spaces conectado a Render/Koyeb Free, "
+                "Google Colab T4, Kaggle GPU y MuJoCo Studio.\n"
+            )
+            (tmp_dir / "README.md").write_text(static_readme, encoding="utf-8", newline="\n")
+            (tmp_dir / "index.html").write_text(
+                (REPO_ROOT / "docs" / "index.html").read_text(encoding="utf-8"),
+                encoding="utf-8",
+                newline="\n",
+            )
+            api.upload_folder(
+                folder_path=str(tmp_dir),
+                repo_id=space_id,
+                repo_type="space",
+                commit_message="Deploy Teslangel static multi-cloud portal (HF free tier)",
+            )
+        sdk_used = "static"
+        note = "Docker Space returned HTTP 402 (HF PRO required); deployed free Static Space portal instead."
+
+    res: dict[str, Any] = {
         "status": "deployed",
+        "sdk": sdk_used,
         "hf_user": hf_user,
         "space_id": space_id,
         "space_url": f"https://huggingface.co/spaces/{space_id}",
         "runtime_url": runtime_url,
     }
+    if note:
+        res["note"] = note
+    return res
 
 
 def deploy_kaggle(cfg: dict[str, str], *, dry_run: bool = False) -> dict[str, Any]:
@@ -169,12 +222,13 @@ def deploy_kaggle(cfg: dict[str, str], *, dry_run: bool = False) -> dict[str, An
     if dry_run:
         return {"status": "dry-run", "slug": payload["slug"]}
 
-    resp = httpx.post(
-        "https://www.kaggle.com/api/v1/kernels/push",
-        auth=(username, key),
-        json=payload,
-        timeout=30.0,
-    )
+    request_kwargs: dict[str, Any] = {"json": payload, "timeout": 30.0}
+    if key.startswith("KGAT_"):
+        request_kwargs["headers"] = {"Authorization": f"Bearer {key}"}
+    else:
+        request_kwargs["auth"] = (username, key)
+
+    resp = httpx.post("https://www.kaggle.com/api/v1/kernels/push", **request_kwargs)
     if resp.status_code >= 400:
         return {"status": "error", "http_status": resp.status_code, "detail": resp.text[:400]}
     body = resp.json()
