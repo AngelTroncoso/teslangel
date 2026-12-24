@@ -382,6 +382,34 @@ class TestDeploymentArtifacts(unittest.TestCase):
         self.assertEqual(_parse_host_port("127.0.0.1:9877", "127.0.0.1", 9877), ("127.0.0.1", 9877))
         self.assertEqual(_parse_host_port("localhost", "127.0.0.1", 9877), ("localhost", 9877))
 
+    def test_deploy_from_env_parsing_and_kaggle_payload(self) -> None:
+        from scripts.deploy_from_env import (
+            build_kaggle_push_payload,
+            load_dotenv_file,
+            space_id_to_runtime_url,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text(
+                "# comment\nHF_TOKEN='tok_example'\nHF_SPACE_ID=\"AngelGabrielTroncoso/teslangel-openpilot\"\nEMPTY=\n",
+                encoding="utf-8",
+            )
+            parsed = load_dotenv_file(env_file)
+            self.assertEqual(parsed["HF_TOKEN"], "tok_example")
+            self.assertEqual(parsed["HF_SPACE_ID"], "AngelGabrielTroncoso/teslangel-openpilot")
+            self.assertEqual(parsed["EMPTY"], "")
+
+        self.assertEqual(
+            space_id_to_runtime_url("AngelGabrielTroncoso/teslangel-openpilot"),
+            "https://angelgabrieltroncoso-teslangel-openpilot.hf.space",
+        )
+        payload = build_kaggle_push_payload("testuser", REPO_ROOT / "notebooks" / "openpilot_kaggle_gpu.ipynb")
+        self.assertEqual(payload["slug"], "testuser/teslangel-openpilot-gpu")
+        self.assertTrue(payload["enableGpu"])
+        self.assertTrue(payload["enableInternet"])
+        self.assertEqual(payload["kernelType"], "notebook")
+
 
 if __name__ == "__main__":
     unittest.main()
