@@ -404,8 +404,12 @@ class TestDeploymentArtifacts(unittest.TestCase):
             space_id_to_runtime_url("AngelGabrielTroncoso/teslangel-openpilot"),
             "https://angelgabrieltroncoso-teslangel-openpilot.hf.space",
         )
+        self.assertEqual(
+            space_id_to_runtime_url("AngelGabrielTroncoso/teslangel-openpilot", sdk="static"),
+            "https://angelgabrieltroncoso-teslangel-openpilot.static.hf.space",
+        )
         payload = build_kaggle_push_payload("testuser", REPO_ROOT / "notebooks" / "openpilot_kaggle_gpu.ipynb")
-        self.assertEqual(payload["slug"], "testuser/teslangel-openpilot-gpu")
+        self.assertEqual(payload["slug"], "testuser/teslangel-openpilot-metadrive-gpu")
         self.assertTrue(payload["enableGpu"])
         self.assertTrue(payload["enableInternet"])
         self.assertEqual(payload["kernelType"], "notebook")
@@ -413,7 +417,7 @@ class TestDeploymentArtifacts(unittest.TestCase):
         from scripts.deploy_from_env import deploy_kaggle
 
         mock_resp = unittest.mock.MagicMock(status_code=200)
-        mock_resp.json.return_value = {"url": "https://www.kaggle.com/code/testuser/teslangel-openpilot-gpu", "versionNumber": 1}
+        mock_resp.json.return_value = {"url": "https://www.kaggle.com/code/testuser/teslangel-openpilot-metadrive-gpu", "versionNumber": 2}
         with patch("httpx.post", return_value=mock_resp) as mock_post:
             res = deploy_kaggle({"KAGGLE_USERNAME": "testuser", "KAGGLE_KEY": "KGAT_exampletoken"})
             self.assertEqual(res["status"], "deployed")

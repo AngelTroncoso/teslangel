@@ -67,12 +67,11 @@ def resolve_config(env_path: Path | None = None) -> dict[str, str]:
     return cfg
 
 
-def build_kaggle_push_payload(username: str, notebook_path: Path) -> dict[str, Any]:
+def build_kaggle_push_payload(username: str, notebook_path: Path, *, include_new_title: bool = True) -> dict[str, Any]:
     """Build the Kaggle v1 /kernels/push JSON payload for the GPU notebook."""
     nb_text = notebook_path.read_text(encoding="utf-8")
-    return {
-        "slug": f"{username}/teslangel-openpilot-gpu",
-        "newTitle": "Teslangel OpenPilot MetaDrive GPU",
+    payload: dict[str, Any] = {
+        "slug": f"{username}/teslangel-openpilot-metadrive-gpu",
         "text": nb_text,
         "language": "python",
         "kernelType": "notebook",
@@ -83,17 +82,21 @@ def build_kaggle_push_payload(username: str, notebook_path: Path) -> dict[str, A
         "competitionSources": [],
         "kernelSources": [],
     }
+    if include_new_title:
+        payload["newTitle"] = "Teslangel OpenPilot MetaDrive GPU"
+    return payload
 
 
-def space_id_to_runtime_url(space_id: str) -> str:
-    """Convert Hugging Face 'Owner/space-name' to 'https://owner-space-name.hf.space'."""
+def space_id_to_runtime_url(space_id: str, *, sdk: str = "docker") -> str:
+    """Convert Hugging Face 'Owner/space-name' to its runtime subdomain URL."""
     owner, name = space_id.split("/", 1)
     slug = f"{owner}-{name}".lower().replace("_", "-").replace(".", "-")
-    return f"https://{slug}.hf.space"
+    suffix = "static.hf.space" if sdk == "static" else "hf.space"
+    return f"https://{slug}.{suffix}"
 
 
 def deploy_huggingface(cfg: dict[str, str], *, dry_run: bool = False) -> dict[str, Any]:
-    """Create and upload the Hugging Face Space (Docker if permitted, else free Static portal)."""
+    """Create and upload the Hugging Face Space (Docker for PRO, free Static portal otherwise)."""
     token = cfg.get("HF_TOKEN", "").strip()
     if not token:
         return {"status": "skipped", "reason": "HF_TOKEN not set"}
@@ -105,18 +108,20 @@ def deploy_huggingface(cfg: dict[str, str], *, dry_run: bool = False) -> dict[st
     api = HfApi(token=token)
     who = api.whoami()
     hf_user = str(who.get("name", "")).strip() or "AngelGabrielTroncoso"
+    is_pro = bool(who.get("isPro", False))
     space_id = cfg.get("HF_SPACE_ID", "").strip() or f"{hf_user}/{DEFAULT_SPACE_NAME}"
     if "/" not in space_id:
         space_id = f"{hf_user}/{space_id}"
 
-    runtime_url = space_id_to_runtime_url(space_id)
     if dry_run:
+        sdk_guess = "docker" if is_pro else "static"
         return {
             "status": "dry-run",
+            "sdk": sdk_guess,
             "hf_user": hf_user,
             "space_id": space_id,
             "space_url": f"https://huggingface.co/spaces/{space_id}",
-            "runtime_url": runtime_url,
+            "runtime_url": space_id_to_runtime_url(space_id, sdk=sdk_guess),
         }
 
     ignore = [
@@ -138,27 +143,32 @@ def deploy_huggingface(cfg: dict[str, str], *, dry_run: bool = False) -> dict[st
         "openpilot/*",
     ]
 
-    try:
-        api.create_repo(
-            repo_id=space_id,
-            repo_type="space",
-            space_sdk="docker",
-            exist_ok=True,
-            private=False,
-        )
-        api.upload_folder(
-            folder_path=str(REPO_ROOT),
-            repo_id=space_id,
-            repo_type="space",
-            ignore_patterns=ignore,
-            commit_message="Deploy Teslangel OpenPilot Cloud Hub (Docker)",
-        )
-        sdk_used = "docker"
-        note = None
-    except HfHubHTTPError as exc:
-        if exc.response is None or exc.response.status_code != 402:
-            raise
-        # Free accounts without HF PRO get 402 on new Docker/Gradio Spaces; Static Spaces are 100% free.
+    use_docker = is_pro
+    note = None
+    if use_docker:
+        try:
+            api.create_repo(
+                repo_id=space_id,
+                repo_type="space",
+                space_sdk="docker",
+                exist_ok=True,
+                private=False,
+            )
+            api.upload_folder(
+                folder_path=str(REPO_ROOT),
+                repo_id=space_id,
+                repo_type="space",
+                ignore_patterns=ignore,
+                commit_message="Deploy Teslangel OpenPilot Cloud Hub (Docker)",
+            )
+            sdk_used = "docker"
+        except HfHubHTTPError as exc:
+            if exc.response is None or exc.response.status_code != 402:
+                raise
+            use_docker = False
+
+    if not use_docker:
+        # Free accounts without HF PRO have cpu-basic limit=0 on Docker/Gradio; Static Spaces are 100% free.
         api.create_repo(
             repo_id=space_id,
             repo_type="space",
@@ -192,10 +202,11 @@ def deploy_huggingface(cfg: dict[str, str], *, dry_run: bool = False) -> dict[st
                 folder_path=str(tmp_dir),
                 repo_id=space_id,
                 repo_type="space",
+                delete_patterns=["*"],
                 commit_message="Deploy Teslangel static multi-cloud portal (HF free tier)",
             )
         sdk_used = "static"
-        note = "Docker Space returned HTTP 402 (HF PRO required); deployed free Static Space portal instead."
+        note = "HF account is free tier (cpu-basic limit=0 for new Docker Spaces); deployed active Static Space portal."
 
     res: dict[str, Any] = {
         "status": "deployed",
@@ -203,7 +214,7 @@ def deploy_huggingface(cfg: dict[str, str], *, dry_run: bool = False) -> dict[st
         "hf_user": hf_user,
         "space_id": space_id,
         "space_url": f"https://huggingface.co/spaces/{space_id}",
-        "runtime_url": runtime_url,
+        "runtime_url": space_id_to_runtime_url(space_id, sdk=sdk_used),
     }
     if note:
         res["note"] = note
@@ -218,17 +229,21 @@ def deploy_kaggle(cfg: dict[str, str], *, dry_run: bool = False) -> dict[str, An
         return {"status": "skipped", "reason": "KAGGLE_USERNAME / KAGGLE_KEY not set"}
 
     nb_path = REPO_ROOT / "notebooks" / "openpilot_kaggle_gpu.ipynb"
-    payload = build_kaggle_push_payload(username, nb_path)
+    payload = build_kaggle_push_payload(username, nb_path, include_new_title=False)
     if dry_run:
         return {"status": "dry-run", "slug": payload["slug"]}
 
-    request_kwargs: dict[str, Any] = {"json": payload, "timeout": 30.0}
+    request_kwargs: dict[str, Any] = {"timeout": 30.0}
     if key.startswith("KGAT_"):
         request_kwargs["headers"] = {"Authorization": f"Bearer {key}"}
     else:
         request_kwargs["auth"] = (username, key)
 
-    resp = httpx.post("https://www.kaggle.com/api/v1/kernels/push", **request_kwargs)
+    resp = httpx.post("https://www.kaggle.com/api/v1/kernels/push", json=payload, **request_kwargs)
+    if resp.status_code in (400, 404):
+        payload_create = build_kaggle_push_payload(username, nb_path, include_new_title=True)
+        resp = httpx.post("https://www.kaggle.com/api/v1/kernels/push", json=payload_create, **request_kwargs)
+
     if resp.status_code >= 400:
         return {"status": "error", "http_status": resp.status_code, "detail": resp.text[:400]}
     body = resp.json()
