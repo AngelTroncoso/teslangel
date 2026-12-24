@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Teslangel — Multi-Cloud OpenPilot Portal</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --card: #101827;
+      --card-alt: #162238;
+      --border: #24344f;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 80% 0%, #13294b 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); margin: 4px 0 0; font-size: 0.92rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.04rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+      font-size: 0.76rem; font-weight: 700; border: 1px solid var(--border); background: var(--card-alt);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+    .dot.ok { background: var(--green); }
+    .dot.err { background: var(--red); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    a.btn, button {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      text-decoration: none; font-family: inherit; font-size: 0.86rem; font-weight: 600;
+      padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card-alt); color: var(--text); cursor: pointer;
+    }
+    a.btn:hover, button:hover { border-color: var(--accent); background: #1e3152; }
+    a.btn.primary, button.primary { background: #0284c7; border-color: var(--accent); color: #fff; }
+    a.btn.success, button.success { background: #15803d; border-color: var(--green); color: #fff; }
+    input, select {
+      font-family: inherit; font-size: 0.88rem; padding: 8px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: #0b111d; color: var(--text);
+    }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+    @media (max-width: 640px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .metric { background: var(--card-alt); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .metric-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
+    .metric-val { font-size: 1.15rem; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+    .node-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 8px 10px; border-radius: 8px; background: #0b111d; border: 1px solid var(--border);
+      margin-bottom: 8px; font-size: 0.85rem;
+    }
+    code { font-family: var(--mono); font-size: 0.8rem; background: #0b111d; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border); }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Teslangel — Portal Web Multi-Cloud Gratuito</h1>
+        <p class="sub">Orquestación sin costos: GitHub Pages + GHCR + Hugging Face Spaces + Render/Koyeb + Colab T4 + Kaggle GPU + MuJoCo</p>
+      </div>
+      <div class="btn-row" style="margin-top:0;">
+        <span class="pill"><span class="dot" id="ws-dot"></span><span id="ws-status">WS: Desconectado</span></span>
+        <a class="btn primary" href="https://angelgabrieltroncoso-teslangel-openpilot.hf.space" target="_blank" rel="noopener">Abrir Hub HF Space</a>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Lanzadores Cloud Gratuitos <span class="pill">$0 / mes</span></h2>
+        <p class="muted">Abre los notebooks GPU en la nube o despliega mirrors gratuitos del backend FastAPI + WebSocket:</p>
+        <div class="btn-row">
+          <a class="btn primary" href="https://colab.research.google.com/github/AngelTroncoso/teslangel/blob/main/notebooks/openpilot_colab_gpu.ipynb" target="_blank" rel="noopener">Google Colab (GPU T4)</a>
+          <a class="btn primary" href="https://www.kaggle.com/kernels/welcome" target="_blank" rel="noopener">Kaggle (GPU T4 x2 / P100)</a>
+          <a class="btn" href="https://huggingface.co/spaces/AngelGabrielTroncoso/teslangel-openpilot" target="_blank" rel="noopener">Hugging Face Space</a>
+          <a class="btn" href="https://render.com/deploy?repo=https://github.com/AngelTroncoso/teslangel" target="_blank" rel="noopener">1-Click Render Free</a>
+          <a class="btn" href="https://app.koyeb.com/deploy?type=docker&amp;image=ghcr.io/angeltroncoso/teslangel-openpilot:latest&amp;name=teslangel-openpilot&amp;ports=7860;http;/&amp;env%5BAUTO_CLONE_ON_START%5D=0&amp;env%5BALLOW_RUNTIME_CLONE%5D=0" target="_blank" rel="noopener">1-Click Koyeb Free</a>
+          <a class="btn" href="https://github.com/codespaces/new?repo=AngelTroncoso/teslangel" target="_blank" rel="noopener">GitHub Codespaces</a>
+        </div>
+        <p class="muted" style="margin-top:12px;">
+          En Kaggle usa <strong>File → Import Notebook → GitHub</strong> con <code>AngelTroncoso/teslangel</code> rama <code>main</code> y archivo <code>notebooks/openpilot_kaggle_gpu.ipynb</code>.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>Backend Activo &amp; Nodos Cloud <span class="pill" id="active-health">Comprobando...</span></h2>
+        <div class="btn-row" style="margin-top:0; margin-bottom:10px;">
+          <input id="hub-url" type="url" style="flex:1; min-width:210px;" value="https://angelgabrieltroncoso-teslangel-openpilot.hf.space" aria-label="Backend Hub URL" />
+          <button id="btn-connect" class="primary" type="button">Conectar</button>
+        </div>
+        <div id="nodes-list"></div>
+        <div class="muted">También puedes pegar aquí la URL de tu mirror Render, Koyeb o un túnel <code>https://*.trycloudflare.com</code> de Colab/Kaggle.</div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>Telemetría en Tiempo Real <span class="pill" id="engaged-pill">DISENGAGED</span></h2>
+      <div class="btn-row" style="margin-top:0; margin-bottom:10px;">
+        <button id="btn-demo-start" class="success" type="button">Simular Telemetría Demo</button>
+        <button id="btn-demo-stop" type="button">Detener Demo</button>
+        <button id="btn-cars" type="button">Consultar opendbc (/api/cars)</button>
+        <span class="muted" id="cars-summary"></span>
+      </div>
+      <div class="metrics">
+        <div class="metric"><div class="metric-label">vEgo</div><div class="metric-val" id="t-vego">0.00 m/s</div></div>
+        <div class="metric"><div class="metric-label">aEgo</div><div class="metric-val" id="t-aego">0.00 m/s²</div></div>
+        <div class="metric"><div class="metric-label">steeringAngleDeg</div><div class="metric-val" id="t-steer">0.00°</div></div>
+        <div class="metric"><div class="metric-label">laneCurvature</div><div class="metric-val" id="t-curv">0.00000</div></div>
+        <div class="metric"><div class="metric-label">engaged</div><div class="metric-val" id="t-engaged">false</div></div>
+        <div class="metric"><div class="metric-label">source</div><div class="metric-val" id="t-source" style="font-size:0.92rem;">--</div></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const DEFAULT_NODES = [
+        { name: "Hugging Face Space (16 GB RAM)", url: "https://angelgabrieltroncoso-teslangel-openpilot.hf.space" },
+        { name: "Render Free Mirror", url: "https://teslangel-openpilot-hub.onrender.com" }
+      ];
+      const hubInput = document.getElementById("hub-url");
+      const saved = localStorage.getItem("teslangel_hub_url");
+      if (saved) hubInput.value = saved;
+
+      let ws = null;
+
+      function currentBase() {
+        return hubInput.value.trim().replace(/\/+$/, "");
+      }
+
+      async function probeNode(node) {
+        const row = document.createElement("div");
+        row.className = "node-row";
+        const left = document.createElement("span");
+        left.textContent = node.name;
+        const badge = document.createElement("span");
+        badge.className = "pill";
+        badge.textContent = "Checking...";
+        row.appendChild(left);
+        row.appendChild(badge);
+        try {
+          const res = await fetch(node.url + "/health", { mode: "cors" });
+          if (res.ok) {
+            const data = await res.json();
+            badge.textContent = "Online · WS " + (data.websocket_clients ?? 0);
+            badge.style.borderColor = "#22c55e";
+          } else {
+            badge.textContent = "HTTP " + res.status;
+          }
+        } catch (_) {
+          badge.textContent = "Inactivo / Sin desplegar";
+        }
+        return row;
+      }
+
+      async function refreshNodes() {
+        const list = document.getElementById("nodes-list");
+        list.textContent = "";
+        const nodes = [...DEFAULT_NODES];
+        const custom = currentBase();
+        if (custom && !nodes.some((n) => n.url === custom)) {
+          nodes.unshift({ name: "Hub Personalizado", url: custom });
+        }
+        for (const n of nodes) {
+          list.appendChild(await probeNode(n));
+        }
+        try {
+          const res = await fetch(custom + "/health", { mode: "cors" });
+          const data = await res.json();
+          document.getElementById("active-health").textContent = "OK · " + (data.os || "Cloud");
+        } catch (_) {
+          document.getElementById("active-health").textContent = "Sin respuesta";
+        }
+      }
+
+      function connectWs() {
+        if (ws) {
+          try { ws.close(); } catch (_) {}
+        }
+        const base = currentBase();
+        localStorage.setItem("teslangel_hub_url", base);
+        const wsUrl = base.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:") + "/ws/telemetry?role=subscriber";
+        const dot = document.getElementById("ws-dot");
+        const st = document.getElementById("ws-status");
+        st.textContent = "WS: Conectando...";
+        dot.className = "dot";
+
+        ws = new WebSocket(wsUrl);
+        ws.onopen = () => {
+          dot.className = "dot ok";
+          st.textContent = "WS: Conectado";
+        };
+        ws.onmessage = (ev) => {
+          try {
+            const f = JSON.parse(ev.data);
+            if (f && f.vEgo !== undefined) {
+              document.getElementById("t-vego").textContent = Number(f.vEgo).toFixed(2) + " m/s";
+              document.getElementById("t-aego").textContent = Number(f.aEgo || 0).toFixed(2) + " m/s²";
+              document.getElementById("t-steer").textContent = Number(f.steeringAngleDeg || 0).toFixed(2) + "°";
+              document.getElementById("t-curv").textContent = Number(f.laneCurvature || 0).toFixed(5);
+              document.getElementById("t-engaged").textContent = String(Boolean(f.engaged));
+              document.getElementById("t-source").textContent = String(f.source || "--");
+              const ep = document.getElementById("engaged-pill");
+              ep.textContent = f.engaged ? "ENGAGED" : "DISENGAGED";
+              ep.style.borderColor = f.engaged ? "#22c55e" : "#f59e0b";
+            }
+          } catch (_) {}
+        };
+        ws.onclose = () => {
+          dot.className = "dot err";
+          st.textContent = "WS: Desconectado";
+        };
+      }
+
+      document.getElementById("btn-connect").addEventListener("click", () => {
+        refreshNodes();
+        connectWs();
+      });
+      document.getElementById("btn-demo-start").addEventListener("click", async () => {
+        await fetch(currentBase() + "/api/demo/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ steps: 60, interval_ms: 150, source: "pages-demo" })
+        });
+      });
+      document.getElementById("btn-demo-stop").addEventListener("click", async () => {
+        await fetch(currentBase() + "/api/demo/stop", { method: "POST" });
+      });
+      document.getElementById("btn-cars").addEventListener("click", async () => {
+        const res = await fetch(currentBase() + "/api/cars");
+        const data = await res.json();
+        document.getElementById("cars-summary").textContent =
+          data.opendbc_present ? (data.total_models + " modelos / " + data.total_brands + " marcas") : (data.message || "No clonado");
+      });
+
+      refreshNodes();
+      connectWs();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+name: Cloud Hub Keep-Alive & Health Monitor
+
+on:
+  schedule:
+    # Ping free deployments every 6 hours to monitor availability and reduce HF Space sleep
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: Optional custom hub base URL to probe
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe deployed free cloud hubs
+        env:
+          INPUT_URL: ${{ inputs.target_url }}
+          HF_SPACE_URL: ${{ vars.HF_SPACE_URL }}
+          RENDER_URL: ${{ vars.RENDER_URL }}
+          KOYEB_URL: ${{ vars.KOYEB_URL }}
+        run: |
+          set -euo pipefail
+          checked=0
+          for raw_url in "$INPUT_URL" "$HF_SPACE_URL" "$RENDER_URL" "$KOYEB_URL"; do
+            url="${raw_url%/}"
+            if [ -z "$url" ]; then
+              continue
+            fi
+            checked=$((checked + 1))
+            echo "Probing ${url}/health ..."
+            if curl -fsSL --max-time 30 "${url}/health"; then
+              echo ""
+              echo "OK: ${url}"
+            else
+              echo "::warning::Endpoint ${url}/health did not return 200 (it may be waking from cold start)."
+            fi
+          done
+          if [ "$checked" -eq 0 ]; then
+            echo "::notice::No hub URL variables configured yet (vars.HF_SPACE_URL, vars.RENDER_URL, vars.KOYEB_URL)."
+          fi

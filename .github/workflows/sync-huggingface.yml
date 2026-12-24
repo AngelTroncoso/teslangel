@@ -1,0 +1,46 @@
+name: Sync Repository to Hugging Face Space
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync-huggingface:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Hugging Face configuration
+        id: check
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_ID: ${{ vars.HF_SPACE_ID || 'AngelGabrielTroncoso/teslangel-openpilot' }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::notice::Skipping Hugging Face Space sync because secrets.HF_TOKEN is not configured yet."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "space_id=$HF_SPACE_ID" >> "$GITHUB_OUTPUT"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          lfs: true
+
+      - name: Sync repository to Hugging Face Space
+        if: steps.check.outputs.configured == 'true'
+        uses: huggingface/hub-sync@v0.4.0
+        with:
+          github_repo_id: ${{ github.repository }}
+          huggingface_repo_id: ${{ steps.check.outputs.space_id }}
+          hf_token: ${{ secrets.HF_TOKEN }}
+          repo_type: space
+          space_sdk: docker

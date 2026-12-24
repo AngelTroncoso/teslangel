@@ -1,0 +1,22 @@
+# Virtual environments & Python caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Dynamic OpenPilot clone & build artifacts
+openpilot/
+sconsigns
+.sconsign*
+build/
+dist/
+*.egg-info/
+
+# Local environment & OS files
+.env
+.env.local
+.DS_Store
+Thumbs.db

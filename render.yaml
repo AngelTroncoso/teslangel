@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: teslangel-openpilot-hub
+    runtime: docker
+    plan: free
+    region: oregon
+    dockerfilePath: ./docker/Dockerfile.lite
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PORT
+        value: "7860"
+      - key: AUTO_CLONE_ON_START
+        value: "0"
+      - key: ALLOW_RUNTIME_CLONE
+        value: "0"
+      - key: ENABLE_NOVNC
+        value: "0"
+      - key: OPENPILOT_CLONE_MODE
+        value: light
+    buildFilter:
+      paths:
+        - app/**
+        - scripts/**
+        - docker/Dockerfile.lite
+        - docker/entrypoint.sh
+        - render.yaml

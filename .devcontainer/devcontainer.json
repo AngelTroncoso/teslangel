@@ -1,0 +1,41 @@
+{
+  "name": "Teslangel OpenPilot Cloud Dev",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.12"
+    },
+    "ghcr.io/devcontainers/features/git-lfs:1": {}
+  },
+  "forwardPorts": [
+    7860,
+    6080
+  ],
+  "portsAttributes": {
+    "7860": {
+      "label": "Teslangel OpenPilot Cloud Hub (FastAPI)",
+      "onAutoForward": "notify"
+    },
+    "6080": {
+      "label": "noVNC Virtual Display (optional)",
+      "onAutoForward": "silent"
+    }
+  },
+  "containerEnv": {
+    "OPENPILOT_DIR": "/opt/openpilot",
+    "OPENPILOT_CLONE_MODE": "light",
+    "ALLOW_RUNTIME_CLONE": "1",
+    "LIBGL_ALWAYS_SOFTWARE": "1"
+  },
+  "postCreateCommand": "sudo mkdir -p /opt/openpilot && sudo chown -R \"$(id -un)\":\"$(id -gn)\" /opt/openpilot && chmod +x scripts/clone_openpilot.sh docker/entrypoint.sh && python3 -m venv .venv && .venv/bin/pip install --upgrade pip && .venv/bin/pip install -r app/requirements.txt",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-toolsai.jupyter",
+        "ms-azuretools.vscode-docker"
+      ]
+    }
+  }
+}
