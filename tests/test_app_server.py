@@ -410,6 +410,15 @@ class TestDeploymentArtifacts(unittest.TestCase):
         self.assertTrue(payload["enableInternet"])
         self.assertEqual(payload["kernelType"], "notebook")
 
+        from scripts.deploy_from_env import deploy_kaggle
+
+        mock_resp = unittest.mock.MagicMock(status_code=200)
+        mock_resp.json.return_value = {"url": "https://www.kaggle.com/code/testuser/teslangel-openpilot-gpu", "versionNumber": 1}
+        with patch("httpx.post", return_value=mock_resp) as mock_post:
+            res = deploy_kaggle({"KAGGLE_USERNAME": "testuser", "KAGGLE_KEY": "KGAT_exampletoken"})
+            self.assertEqual(res["status"], "deployed")
+            self.assertEqual(mock_post.call_args.kwargs["headers"]["Authorization"], "Bearer KGAT_exampletoken")
+
 
 if __name__ == "__main__":
     unittest.main()
