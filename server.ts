@@ -1,6 +1,7 @@
 import cors from "cors";
-import express, { type Request, type Response } from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -14,12 +15,13 @@ const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = __dirname;
+const DOCS_DIR = path.join(REPO_ROOT, "docs");
 const CLONE_SCRIPT = path.join(REPO_ROOT, "scripts", "clone_openpilot.sh");
 const ALLOWED_WS_ROLES = new Set(["publisher", "subscriber", "auto"]);
 const SKIP_CAR_DIRS = new Set(["__pycache__", "docs", "mock", "tests", ".git"]);
 const PORT = Number(process.env.PORT || "3000") || 3000;
 
-interface TelemetryPayload {
+export interface TelemetryPayload {
   vEgo: number;
   aEgo: number;
   steeringAngleDeg: number;
@@ -249,7 +251,7 @@ async function collectEnvInfo(): Promise<Record<string, unknown>> {
   };
 }
 
-function validateTelemetryFrame(raw: unknown): { ok: true; data: TelemetryPayload } | { ok: false; error: string } {
+export function validateTelemetryFrame(raw: unknown): { ok: true; data: TelemetryPayload } | { ok: false; error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { ok: false, error: "Telemetry payload must be a JSON object" };
   }
@@ -308,7 +310,7 @@ function validateTelemetryFrame(raw: unknown): { ok: true; data: TelemetryPayloa
   };
 }
 
-function buildDemoFrame(step: number, source: string, mode: "highway" | "city" = "highway"): TelemetryPayload {
+export function buildDemoFrame(step: number, source: string, mode: "highway" | "city" = "highway"): TelemetryPayload {
   const phase = step * 0.25;
   const cycle = step % 80;
 
@@ -736,7 +738,7 @@ function scanOpendbcCars(
   };
 }
 
-class TelemetryHub {
+export class TelemetryHub {
   clients = new Map<WebSocket, string>();
   latestFrame: TelemetryPayload | null = null;
   history: TelemetryPayload[] = [];
@@ -799,957 +801,466 @@ class TelemetryHub {
   }
 }
 
-const DASHBOARD_HTML = `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Teslangel OpenPilot Cloud Hub &amp; MuJoCo Bridge</title>
-  <style>
-    :root {
-      --bg: #090d16;
-      --card: #121a29;
-      --card-alt: #172236;
-      --border: #25344d;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --green: #22c55e;
-      --amber: #f59e0b;
-      --red: #ef4444;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 0;
-      background: radial-gradient(circle at top right, #11223b 0%, var(--bg) 52%);
-      color: var(--text);
-      font-family: var(--sans);
-      line-height: 1.5;
-    }
-    .container {
-      max-width: 1220px;
-      margin: 0 auto;
-      padding: 20px 16px 40px;
-    }
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      padding-bottom: 16px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 20px;
-    }
-    h1 {
-      margin: 0;
-      font-size: 1.45rem;
-      letter-spacing: -0.02em;
-    }
-    .subtitle {
-      margin: 4px 0 0;
-      color: var(--muted);
-      font-size: 0.9rem;
-    }
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      border: 1px solid var(--border);
-      background: var(--card);
-    }
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--amber);
-    }
-    .dot.ok { background: var(--green); }
-    .dot.err { background: var(--red); }
-    button, select, input {
-      font-family: inherit;
-      font-size: 0.88rem;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--card-alt);
-      color: var(--text);
-      padding: 8px 12px;
-    }
-    button {
-      cursor: pointer;
-      font-weight: 600;
-      transition: background 0.15s ease, border-color 0.15s ease;
-    }
-    button:hover:not(:disabled) {
-      border-color: var(--accent);
-      background: #1d2c46;
-    }
-    button:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    button.primary {
-      background: #0284c7;
-      border-color: #38bdf8;
-      color: #ffffff;
-    }
-    button.primary:hover:not(:disabled) {
-      background: #0369a1;
-    }
-    button.success {
-      background: #15803d;
-      border-color: #22c55e;
-      color: #ffffff;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 16px;
-      margin-bottom: 16px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-    }
-    .card h2 {
-      margin: 0 0 12px;
-      font-size: 1.05rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-    }
-    .kv-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-    }
-    .metric {
-      background: var(--card-alt);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-    }
-    .metric-label {
-      font-size: 0.75rem;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    .metric-value {
-      font-size: 1.25rem;
-      font-weight: 700;
-      font-family: var(--mono);
-      margin-top: 2px;
-    }
-    .telemetry-layout {
-      display: grid;
-      grid-template-columns: 1.4fr 1fr;
-      gap: 16px;
-    }
-    @media (max-width: 860px) {
-      .telemetry-layout { grid-template-columns: 1fr; }
-    }
-    .telemetry-metrics {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-    @media (max-width: 640px) {
-      .telemetry-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    .viz-box {
-      background: var(--card-alt);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-    }
-    .btn-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-      margin-top: 10px;
-    }
-    code, pre {
-      font-family: var(--mono);
-      font-size: 0.8rem;
-      background: #0b111d;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-    }
-    code { padding: 2px 6px; }
-    pre {
-      padding: 10px;
-      overflow-x: auto;
-      margin: 8px 0 0;
-      color: #cbd5e1;
-      max-height: 180px;
-    }
-    .cars-list {
-      margin-top: 10px;
-      max-height: 240px;
-      overflow-y: auto;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: #0b111d;
-      padding: 10px;
-      font-size: 0.85rem;
-    }
-    .brand-group {
-      margin-bottom: 8px;
-    }
-    .brand-title {
-      color: var(--accent);
-      font-weight: 700;
-      text-transform: uppercase;
-      font-size: 0.78rem;
-    }
-    .muted { color: var(--muted); font-size: 0.86rem; }
-    .status-banner {
-      margin-top: 8px;
-      padding: 8px 10px;
-      border-radius: 8px;
-      background: #0b111d;
-      border: 1px solid var(--border);
-      font-size: 0.84rem;
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <header>
-      <div>
-        <h1 data-i18n="title">Teslangel OpenPilot Cloud Hub &amp; Puente MuJoCo</h1>
-        <p class="subtitle" data-i18n="subtitle">
-          Arquitectura gratuita en la nube: GitHub + GHCR + Hugging Face Spaces (7860) + Colab/Kaggle GPU + MuJoCo Studio local
-        </p>
-      </div>
-      <div class="header-actions">
-        <span class="pill" id="ws-pill">
-          <span class="dot" id="ws-dot"></span>
-          <span id="ws-status-text">WS: Connecting...</span>
-        </span>
-        <button id="lang-toggle" type="button">EN / ES</button>
-      </div>
-    </header>
-
-    <div class="grid">
-      <section class="card">
-        <h2>
-          <span data-i18n="arch_title">Arquitectura Cloud Compartida</span>
-          <span class="pill" id="health-pill">Checking...</span>
-        </h2>
-        <div class="kv-grid">
-          <div class="metric">
-            <div class="metric-label" data-i18n="lbl_runtime">Entorno / OS</div>
-            <div class="metric-value" id="m-os">--</div>
-          </div>
-          <div class="metric">
-            <div class="metric-label" data-i18n="lbl_resources">Disco Libre / RAM</div>
-            <div class="metric-value" id="m-disk-ram">--</div>
-          </div>
-          <div class="metric">
-            <div class="metric-label" data-i18n="lbl_gpu">GPU / HF Quota</div>
-            <div class="metric-value" id="m-gpu">--</div>
-          </div>
-          <div class="metric">
-            <div class="metric-label" data-i18n="lbl_ws_clients">Clientes WebSocket</div>
-            <div class="metric-value" id="m-ws-clients">0</div>
-          </div>
-        </div>
-        <div class="status-banner">
-          <div><strong data-i18n="lbl_ghcr">Imagen GHCR:</strong> <code>ghcr.io/angeltroncoso/teslangel-openpilot:latest</code></div>
-          <div style="margin-top:4px;"><strong data-i18n="lbl_colab_ws">Colab / Kaggle Publish WS:</strong> <code id="ws-pub-url">--</code></div>
-          <div style="margin-top:4px;"><strong data-i18n="lbl_mujoco_ws">MuJoCo Local Subscribe WS:</strong> <code id="ws-sub-url">--</code></div>
-          <div class="btn-row" style="margin-top:8px;">
-            <a class="pill" style="text-decoration:none;color:var(--accent);" href="https://colab.research.google.com/github/AngelTroncoso/teslangel/blob/main/notebooks/openpilot_colab_gpu.ipynb" target="_blank" rel="noopener">Colab T4</a>
-            <a class="pill" style="text-decoration:none;color:var(--accent);" href="https://www.kaggle.com/code/angeltroncoso/teslangel-openpilot-metadrive-gpu" target="_blank" rel="noopener">Kaggle GPU</a>
-            <a class="pill" style="text-decoration:none;color:var(--accent);" href="https://huggingface.co/spaces/AngelGabrielTroncoso/teslangel-openpilot" target="_blank" rel="noopener">HF Space</a>
-            <a class="pill" style="text-decoration:none;color:var(--accent);" href="https://angeltroncoso.github.io/teslangel/" target="_blank" rel="noopener">GitHub Pages</a>
-            <a class="pill" style="text-decoration:none;color:var(--accent);" href="https://render.com/deploy?repo=https://github.com/AngelTroncoso/teslangel" target="_blank" rel="noopener">Render Free</a>
-          </div>
-        </div>
-        <pre id="mujoco-cmd">python -m robotics_bridge.openpilot_telemetry_adapter --ws ws://127.0.0.1:7860/ws/telemetry?role=subscriber --udp 127.0.0.1:9877</pre>
-      </section>
-
-      <section class="card">
-        <h2>
-          <span data-i18n="clone_title">OpenPilot Dinámico &amp; Vehículos opendbc</span>
-          <span class="pill" id="op-pill">--</span>
-        </h2>
-        <div class="muted" id="op-dir-text">OPENPILOT_DIR: --</div>
-        <div class="btn-row">
-          <select id="clone-mode" aria-label="Clone mode">
-            <option value="light">light (~150-300 MB)</option>
-            <option value="sim">sim (submodules filtered)</option>
-          </select>
-          <button id="btn-clone" class="primary" type="button" data-i18n="btn_clone">Clonar OpenPilot (light)</button>
-          <button id="btn-cars" type="button" data-i18n="btn_cars">Escanear opendbc (300+ autos)</button>
-        </div>
-        <div class="status-banner" id="clone-status-msg" data-i18n="clone_idle">
-          Estado de clonado listo. Usa ALLOW_RUNTIME_CLONE=1 o Dockerfile ARG CLONE_ON_BUILD=light.
-        </div>
-        <div class="btn-row">
-          <input id="car-search" type="search" placeholder="Filtrar marca o modelo (ej. tesla, corolla)..." style="flex:1; min-width:180px;" />
-        </div>
-        <div class="cars-list" id="cars-container">
-          <span class="muted" data-i18n="cars_placeholder">Pulsa "Escanear opendbc" para listar marcas y modelos soportados.</span>
-        </div>
-      </section>
-    </div>
-
-    <section class="card">
-      <h2>
-        <span data-i18n="telemetry_title">Telemetría en Vivo (Colab / Kaggle / Demo Replay -&gt; HF Space -&gt; MuJoCo)</span>
-        <span class="pill" id="engaged-pill">DISENGAGED</span>
-      </h2>
-      <div class="telemetry-layout">
-        <div>
-          <div class="telemetry-metrics">
-            <div class="metric">
-              <div class="metric-label">vEgo</div>
-              <div class="metric-value" id="t-vego">0.00 m/s</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">aEgo</div>
-              <div class="metric-value" id="t-aego">0.00 m/s²</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">steeringAngleDeg</div>
-              <div class="metric-value" id="t-steer">0.00°</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">laneCurvature</div>
-              <div class="metric-value" id="t-curv">0.0000</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">engaged</div>
-              <div class="metric-value" id="t-engaged">false</div>
-            </div>
-            <div class="metric">
-              <div class="metric-label">source</div>
-              <div class="metric-value" id="t-source" style="font-size:0.95rem;">--</div>
-            </div>
-          </div>
-          <div class="btn-row">
-            <button id="btn-demo-start" class="success" type="button" data-i18n="btn_demo">Simulate Demo Telemetry / Simular Telemetría Demo</button>
-            <button id="btn-demo-stop" type="button" data-i18n="btn_stop">Detener Demo</button>
-          </div>
-        </div>
-        <div class="viz-box">
-          <svg id="steer-svg" width="130" height="130" viewBox="0 0 120 120" aria-label="Steering indicator">
-            <circle cx="60" cy="60" r="50" fill="none" stroke="#334155" stroke-width="8" />
-            <g id="steer-wheel" transform="rotate(0 60 60)">
-              <circle cx="60" cy="60" r="44" fill="none" stroke="#38bdf8" stroke-width="4" />
-              <line x1="16" y1="60" x2="104" y2="60" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" />
-              <line x1="60" y1="60" x2="60" y2="104" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" />
-              <circle cx="60" cy="18" r="4" fill="#22c55e" />
-            </g>
-          </svg>
-          <svg id="spark-svg" width="100%" height="70" viewBox="0 0 300 70" preserveAspectRatio="none" aria-label="Velocity sparkline">
-            <polyline id="spark-line" fill="none" stroke="#38bdf8" stroke-width="2.5" points="0,35 300,35" />
-          </svg>
-        </div>
-      </div>
-    </section>
-  </div>
-
-  <script>
-    (function () {
-      const i18n = {
-        es: {
-          title: "Teslangel OpenPilot Cloud Hub & Puente MuJoCo",
-          subtitle: "Arquitectura gratuita en la nube: GitHub + GHCR + Hugging Face Spaces (7860) + Colab/Kaggle GPU + MuJoCo Studio local",
-          arch_title: "Arquitectura Cloud Compartida",
-          lbl_runtime: "Entorno / OS",
-          lbl_resources: "Disco Libre / RAM",
-          lbl_gpu: "GPU / HF Space",
-          lbl_ws_clients: "Clientes WebSocket",
-          lbl_ghcr: "Imagen GHCR:",
-          lbl_colab_ws: "Colab / Kaggle Publish WS:",
-          lbl_mujoco_ws: "MuJoCo Local Subscribe WS:",
-          clone_title: "OpenPilot Dinámico & Vehículos opendbc",
-          btn_clone: "Clonar OpenPilot (light)",
-          btn_cars: "Escanear opendbc (300+ autos)",
-          clone_idle: "Estado de clonado listo. Usa ALLOW_RUNTIME_CLONE=1 o Dockerfile ARG CLONE_ON_BUILD=light.",
-          cars_placeholder: "Pulsa \\"Escanear opendbc\\" para listar marcas y modelos soportados.",
-          telemetry_title: "Telemetría en Vivo (Colab / Kaggle / Demo Replay -> HF Space -> MuJoCo)",
-          btn_demo: "Simular Telemetría Demo / Simulate Demo Telemetry",
-          btn_stop: "Detener Demo"
-        },
-        en: {
-          title: "Teslangel OpenPilot Cloud Hub & MuJoCo Bridge",
-          subtitle: "Zero-cost shared cloud architecture: GitHub + GHCR + Hugging Face Spaces (7860) + Colab/Kaggle GPU + Local MuJoCo Studio",
-          arch_title: "Shared Cloud Architecture",
-          lbl_runtime: "Runtime / OS",
-          lbl_resources: "Free Disk / RAM",
-          lbl_gpu: "GPU / HF Space",
-          lbl_ws_clients: "WebSocket Clients",
-          lbl_ghcr: "GHCR Image:",
-          lbl_colab_ws: "Colab / Kaggle Publish WS:",
-          lbl_mujoco_ws: "MuJoCo Local Subscribe WS:",
-          clone_title: "Dynamic OpenPilot & opendbc Supported Cars",
-          btn_clone: "Trigger Dynamic Clone",
-          btn_cars: "Scan opendbc (300+ cars)",
-          clone_idle: "Clone controller ready. Requires ALLOW_RUNTIME_CLONE=1 or container default.",
-          cars_placeholder: "Click \\"Scan opendbc\\" to list supported car brands and models.",
-          telemetry_title: "Live Telemetry Stream (Colab / Kaggle / Demo Replay -> HF Space -> MuJoCo)",
-          btn_demo: "Simulate Demo Telemetry",
-          btn_stop: "Stop Demo"
-        }
-      };
-
-      let lang = "es";
-      const speedHistory = [];
-      let allCarsData = null;
-
-      function applyLang() {
-        const dict = i18n[lang];
-        document.querySelectorAll("[data-i18n]").forEach((el) => {
-          const key = el.getAttribute("data-i18n");
-          if (dict[key]) el.textContent = dict[key];
-        });
-      }
-
-      document.getElementById("lang-toggle").addEventListener("click", () => {
-        lang = lang === "es" ? "en" : "es";
-        applyLang();
-      });
-
-      const wsScheme = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const baseWs = wsScheme + "//" + window.location.host + "/ws/telemetry";
-      document.getElementById("ws-pub-url").textContent = baseWs + "?role=publisher";
-      document.getElementById("ws-sub-url").textContent = baseWs + "?role=subscriber";
-      document.getElementById("mujoco-cmd").textContent =
-        "python -m robotics_bridge.openpilot_telemetry_adapter --ws " + baseWs + "?role=subscriber --udp 127.0.0.1:9877";
-
-      function updateTelemetryUI(frame) {
-        if (!frame) return;
-        const vEgo = Number(frame.vEgo || 0);
-        const aEgo = Number(frame.aEgo || 0);
-        const steer = Number(frame.steeringAngleDeg || 0);
-        const curv = Number(frame.laneCurvature || 0);
-        const engaged = Boolean(frame.engaged);
-        const source = String(frame.source || "unknown");
-
-        document.getElementById("t-vego").textContent = vEgo.toFixed(2) + " m/s (" + (vEgo * 3.6).toFixed(0) + " km/h)";
-        document.getElementById("t-aego").textContent = aEgo.toFixed(2) + " m/s²";
-        document.getElementById("t-steer").textContent = steer.toFixed(2) + "°";
-        document.getElementById("t-curv").textContent = curv.toFixed(5);
-        document.getElementById("t-engaged").textContent = String(engaged);
-        document.getElementById("t-source").textContent = source;
-
-        const pill = document.getElementById("engaged-pill");
-        pill.textContent = engaged ? "ENGAGED" : "DISENGAGED";
-        pill.style.borderColor = engaged ? "#22c55e" : "#f59e0b";
-        pill.style.color = engaged ? "#86efac" : "#fcd34d";
-
-        const wheel = document.getElementById("steer-wheel");
-        wheel.setAttribute("transform", "rotate(" + steer.toFixed(1) + " 60 60)");
-
-        speedHistory.push(vEgo);
-        if (speedHistory.length > 50) speedHistory.shift();
-        if (speedHistory.length >= 2) {
-          const maxV = Math.max(35, ...speedHistory);
-          const pts = speedHistory.map((v, idx) => {
-            const x = (idx / (speedHistory.length - 1)) * 300;
-            const y = 65 - (Math.max(0, v) / maxV) * 58;
-            return x.toFixed(1) + "," + y.toFixed(1);
-          }).join(" ");
-          document.getElementById("spark-line").setAttribute("points", pts);
-        }
-      }
-
-      async function refreshHealth() {
-        try {
-          const res = await fetch("/health");
-          const data = await res.json();
-          document.getElementById("health-pill").textContent = "OK · " + (window.location.port || (window.location.protocol === "https:" ? "443" : "3000"));
-          document.getElementById("m-os").textContent = (data.os || "?") + " / " + (data.arch || "?");
-          document.getElementById("m-disk-ram").textContent =
-            (data.disk?.free_gb ?? "?") + " GB / " + (data.ram?.total_gb ?? "?") + " GB";
-          const gpuCount = data.gpu?.gpus?.length || 0;
-          document.getElementById("m-gpu").textContent =
-            gpuCount > 0 ? data.gpu.gpus[0].name : "CPU (HF 16GB/50GB)";
-          document.getElementById("m-ws-clients").textContent = String(data.websocket_clients ?? 0);
-          document.getElementById("op-dir-text").textContent = "OPENPILOT_DIR: " + (data.openpilot_dir || "--");
-          const opPill = document.getElementById("op-pill");
-          opPill.textContent = data.openpilot_present ? "Cloned" : "Not Cloned";
-          opPill.style.color = data.openpilot_present ? "#86efac" : "#fcd34d";
-
-          if (data.clone_state && data.clone_state.last_status) {
-            document.getElementById("clone-status-msg").textContent =
-              "Clone [" + (data.clone_state.mode || "-") + "]: " + data.clone_state.last_status;
-          }
-          document.getElementById("btn-clone").disabled = !data.clone_state?.allow_runtime_clone;
-        } catch (err) {
-          document.getElementById("health-pill").textContent = "Error";
-        }
-      }
-
-      function renderCars() {
-        const container = document.getElementById("cars-container");
-        container.textContent = "";
-        if (!allCarsData) return;
-
-        if (!allCarsData.cloned || !allCarsData.opendbc_present) {
-          const p = document.createElement("div");
-          p.className = "muted";
-          p.textContent = allCarsData.message || "OpenPilot opendbc is not cloned yet.";
-          container.appendChild(p);
-          return;
-        }
-
-        const q = document.getElementById("car-search").value.trim().toLowerCase();
-        const brands = Object.keys(allCarsData.brands || {}).sort();
-        let shown = 0;
-
-        for (const brand of brands) {
-          const models = allCarsData.brands[brand] || [];
-          const filtered = q
-            ? (brand.includes(q) ? models : models.filter((m) => m.toLowerCase().includes(q)))
-            : models;
-          if (!filtered.length) continue;
-          shown += filtered.length;
-
-          const grp = document.createElement("div");
-          grp.className = "brand-group";
-          const title = document.createElement("div");
-          title.className = "brand-title";
-          title.textContent = brand + " (" + filtered.length + ")";
-          const list = document.createElement("div");
-          list.textContent = filtered.slice(0, 30).join(" · ") + (filtered.length > 30 ? " ..." : "");
-          grp.appendChild(title);
-          grp.appendChild(list);
-          container.appendChild(grp);
-        }
-
-        if (shown === 0) {
-          const empty = document.createElement("div");
-          empty.className = "muted";
-          empty.textContent = "No matching vehicles found.";
-          container.appendChild(empty);
-        }
-      }
-
-      async function loadCars() {
-        try {
-          const res = await fetch("/api/cars");
-          allCarsData = await res.json();
-          renderCars();
-        } catch (err) {
-          document.getElementById("cars-container").textContent = "Error loading /api/cars";
-        }
-      }
-
-      document.getElementById("car-search").addEventListener("input", renderCars);
-      document.getElementById("btn-cars").addEventListener("click", loadCars);
-
-      document.getElementById("btn-clone").addEventListener("click", async () => {
-        const mode = document.getElementById("clone-mode").value;
-        const msgEl = document.getElementById("clone-status-msg");
-        msgEl.textContent = "Triggering clone (" + mode + ")...";
-        try {
-          const res = await fetch("/api/clone", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode })
-          });
-          const data = await res.json();
-          msgEl.textContent = res.ok ? ("Clone started: " + data.mode) : (data.detail || "Clone rejected");
-          setTimeout(refreshHealth, 1200);
-        } catch (err) {
-          msgEl.textContent = "Clone request error";
-        }
-      });
-
-      document.getElementById("btn-demo-start").addEventListener("click", async () => {
-        await fetch("/api/demo/start", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ steps: 60, interval_ms: 150, source: "demo-replay" })
-        });
-      });
-
-      document.getElementById("btn-demo-stop").addEventListener("click", async () => {
-        await fetch("/api/demo/stop", { method: "POST" });
-      });
-
-      function connectWebSocket() {
-        const dot = document.getElementById("ws-dot");
-        const statusText = document.getElementById("ws-status-text");
-        const ws = new WebSocket(baseWs + "?role=subscriber");
-        ws.onopen = () => {
-          dot.className = "dot ok";
-          statusText.textContent = "WS: Live";
-          refreshHealth();
-        };
-        ws.onmessage = (ev) => {
-          try {
-            const payload = JSON.parse(ev.data);
-            if (payload && payload.vEgo !== undefined) {
-              updateTelemetryUI(payload);
-            }
-          } catch (_) {}
-        };
-        ws.onclose = () => {
-          dot.className = "dot err";
-          statusText.textContent = "WS: Reconnecting...";
-          setTimeout(connectWebSocket, 2500);
-        };
-      }
-
-      refreshHealth();
-      loadCars();
-      connectWebSocket();
-      setInterval(refreshHealth, 10000);
-    })();
-  </script>
-</body>
-</html>
-`;
-
-const app = express();
-app.use(cors({ origin: "*", credentials: false }));
-app.use(express.json());
-
-const hub = new TelemetryHub();
-const cloneState: CloneState = {
-  running: false,
-  mode: null,
-  started_at: null,
-  finished_at: null,
-  returncode: null,
-  last_status: null,
-  output_tail: [],
-};
-
-let demoTimer: NodeJS.Timeout | null = null;
-let cloneProc: ChildProcess | null = null;
-
-function stopDemoLoop(): boolean {
-  if (demoTimer !== null) {
-    clearInterval(demoTimer);
-    demoTimer = null;
-    return true;
-  }
-  return false;
+export function getIngestToken(): string {
+  return (process.env.INGEST_TOKEN || "").trim();
 }
 
-app.get("/", (_req: Request, res: Response) => {
-  const portalPath = path.join(REPO_ROOT, "docs", "index.html");
-  if (fs.existsSync(portalPath)) {
-    res.sendFile(portalPath);
-  } else {
-    res.type("html").send(DASHBOARD_HTML);
+export function isTokenValid(candidate: string | null | undefined, expected: string): boolean {
+  if (!expected) return true;
+  if (!candidate || typeof candidate !== "string") return false;
+  const trimmed = candidate.trim();
+  if (!trimmed) return false;
+  const a = crypto.createHash("sha256").update(trimmed).digest();
+  const b = crypto.createHash("sha256").update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function extractTokenFromHeaders(headers: http.IncomingHttpHeaders): string | null {
+  const auth = typeof headers.authorization === "string" ? headers.authorization : "";
+  if (auth.toLowerCase().startsWith("bearer ")) {
+    return auth.slice(7).trim();
   }
-});
-
-app.get("/portal", (_req: Request, res: Response) => {
-  const portalPath = path.join(REPO_ROOT, "docs", "index.html");
-  if (fs.existsSync(portalPath)) {
-    res.sendFile(portalPath);
-  } else {
-    res.redirect("/");
+  const custom = headers["x-ingest-token"];
+  if (typeof custom === "string" && custom.trim()) {
+    return custom.trim();
   }
-});
+  return null;
+}
 
-app.get("/health", async (_req: Request, res: Response) => {
-  const envInfo = await collectEnvInfo();
-  const counts = hub.counts();
-  const openpilot = envInfo.openpilot as Record<string, unknown>;
-  res.json({
-    status: "ok",
-    openpilot_present: openpilot.present,
-    openpilot_dir: openpilot.dir,
-    openpilot,
-    os: envInfo.os,
-    arch: envInfo.arch,
-    disk: {
-      free_gb: envInfo.free_disk_gb,
-      total_gb: envInfo.total_disk_gb,
-      used_gb: envInfo.used_disk_gb,
-    },
-    ram: {
-      total_gb: envInfo.ram_gb,
-      available_gb: envInfo.available_ram_gb,
-    },
-    gpu: envInfo.gpu,
-    websocket_clients: counts.total,
-    publishers_count: counts.publishers,
-    subscribers_count: counts.subscribers,
-    total_telemetry_frames: hub.totalIngested,
-    last_telemetry_at: hub.latestFrame ? hub.latestFrame.timestamp : null,
-    clone_state: {
-      ...cloneState,
-      allow_runtime_clone: isRuntimeCloneAllowed(),
-    },
-  });
-});
-
-app.get("/api/cars", (req: Request, res: Response) => {
-  const brand = typeof req.query.brand === "string" ? req.query.brand.slice(0, 64) : null;
-  const q = typeof req.query.q === "string" ? req.query.q.slice(0, 64) : null;
-  const limitRaw = typeof req.query.limit === "string" ? Number(req.query.limit) : 1000;
-  const limit = Number.isFinite(limitRaw) ? Math.min(5000, Math.max(1, Math.trunc(limitRaw))) : 1000;
-
-  const openpilotDir = resolveOpenpilotDir();
-  res.json(scanOpendbcCars(openpilotDir, brand, q, limit));
-});
-
-app.get("/api/clone", (_req: Request, res: Response) => {
-  res.json({
-    ...cloneState,
-    allow_runtime_clone: isRuntimeCloneAllowed(),
-    openpilot_dir: resolveOpenpilotDir(),
-  });
-});
-
-app.post("/api/clone", (req: Request, res: Response) => {
-  if (!isRuntimeCloneAllowed()) {
-    res.status(403).json({
-      detail: "Runtime cloning is disabled. Set ALLOW_RUNTIME_CLONE=1 to enable.",
-    });
-    return;
-  }
-  if (cloneState.running) {
-    res.status(409).json({ detail: "A clone operation is already running." });
-    return;
-  }
-
-  const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
-  const mode = body.mode === undefined ? "light" : String(body.mode);
-  const noPull = Boolean(body.no_pull);
-
-  if (mode !== "light" && mode !== "sim") {
-    res.status(422).json({ detail: "Invalid mode; expected 'light' or 'sim'." });
-    return;
-  }
-
-  if (!fs.existsSync(CLONE_SCRIPT)) {
-    res.status(500).json({ detail: `Missing clone script: ${CLONE_SCRIPT}` });
-    return;
-  }
-
-  const targetDir = resolveOpenpilotDir();
-  const args = [CLONE_SCRIPT, "--mode", mode, "--target", targetDir];
-  if (noPull) args.push("--no-pull");
-
-  cloneState.running = true;
-  cloneState.mode = mode;
-  cloneState.started_at = nowSeconds();
-  cloneState.finished_at = null;
-  cloneState.returncode = null;
-  cloneState.last_status = "running";
-  cloneState.output_tail = [];
-
-  const tail: string[] = [];
-  const pushLine = (line: string) => {
-    tail.push(line);
-    if (tail.length > 50) tail.shift();
-  };
+export function isOriginAllowed(origin: string | undefined): boolean {
+  if (!origin) return true;
+  const configured = (process.env.ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (configured.includes(origin)) return true;
 
   try {
-    cloneProc = spawn("bash", args, { stdio: ["ignore", "pipe", "pipe"] });
-    const handleChunk = (chunk: Buffer) => {
-      for (const line of chunk.toString("utf-8").split(/\r?\n/)) {
-        if (line.trim()) pushLine(line);
-      }
-    };
-    cloneProc.stdout?.on("data", handleChunk);
-    cloneProc.stderr?.on("data", handleChunk);
-    cloneProc.on("error", (err) => {
-      cloneState.last_status = `error: ${err.message}`;
-      cloneState.running = false;
-      cloneState.finished_at = nowSeconds();
-      cloneState.output_tail = tail;
-      cloneProc = null;
+    const parsed = new URL(origin);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    const h = parsed.hostname.toLowerCase();
+    return (
+      h === "localhost" ||
+      h === "127.0.0.1" ||
+      h.endsWith(".vercel.app") ||
+      h.endsWith(".github.io") ||
+      h.endsWith(".onrender.com") ||
+      h.endsWith(".hf.space") ||
+      h.endsWith(".run.app")
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function createHubServer() {
+  const app = express();
+  app.set("trust proxy", 1);
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        if (isOriginAllowed(origin)) {
+          callback(null, origin || true);
+        } else {
+          callback(null, false);
+        }
+      },
+      credentials: false,
+      methods: ["GET", "POST", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization", "X-Ingest-Token"],
+    })
+  );
+  app.use(express.json({ limit: "256kb" }));
+
+  if (fs.existsSync(DOCS_DIR)) {
+    app.use(express.static(DOCS_DIR, { index: false }));
+  }
+
+  const hub = new TelemetryHub();
+  const cloneState: CloneState = {
+    running: false,
+    mode: null,
+    started_at: null,
+    finished_at: null,
+    returncode: null,
+    last_status: null,
+    output_tail: [],
+  };
+
+  let demoTimer: NodeJS.Timeout | null = null;
+  let cloneProc: ChildProcess | null = null;
+
+  function stopDemoLoop(): boolean {
+    if (demoTimer !== null) {
+      clearInterval(demoTimer);
+      demoTimer = null;
+      return true;
+    }
+    return false;
+  }
+
+  function requireIngestAuth(req: Request, res: Response, next: NextFunction): void {
+    const expected = getIngestToken();
+    if (!expected) {
+      next();
+      return;
+    }
+    const candidate = extractTokenFromHeaders(req.headers);
+    if (!isTokenValid(candidate, expected)) {
+      res.status(401).json({ detail: "Unauthorized: valid Bearer INGEST_TOKEN required." });
+      return;
+    }
+    next();
+  }
+
+  app.get("/", (_req: Request, res: Response) => {
+    const portalPath = path.join(DOCS_DIR, "index.html");
+    if (fs.existsSync(portalPath)) {
+      res.sendFile(portalPath);
+    } else {
+      res
+        .status(503)
+        .type("html")
+        .send("<!DOCTYPE html><html><body><h1>Teslangel Hub</h1><p>Portal assets (docs/index.html) not found.</p></body></html>");
+    }
+  });
+
+  app.get("/portal", (_req: Request, res: Response) => {
+    const portalPath = path.join(DOCS_DIR, "index.html");
+    if (fs.existsSync(portalPath)) {
+      res.sendFile(portalPath);
+    } else {
+      res.redirect("/");
+    }
+  });
+
+  app.get("/api/config", (_req: Request, res: Response) => {
+    const publicWsUrl = (process.env.PUBLIC_WS_URL || "").trim() || null;
+    res.json({
+      service: "teslangel-openpilot-hub",
+      ws_path: "/ws/telemetry",
+      public_ws_url: publicWsUrl,
+      auth_required: Boolean(getIngestToken()),
+      default_mode: "city",
+      allow_runtime_clone: isRuntimeCloneAllowed(),
     });
-    cloneProc.on("close", (code) => {
-      cloneState.returncode = code;
-      cloneState.last_status = code === 0 ? "completed" : `failed (exit ${code ?? -1})`;
-      cloneState.running = false;
-      cloneState.finished_at = nowSeconds();
-      cloneState.output_tail = tail;
-      cloneProc = null;
+  });
+
+  app.get("/health", async (_req: Request, res: Response) => {
+    const envInfo = await collectEnvInfo();
+    const counts = hub.counts();
+    const openpilot = envInfo.openpilot as Record<string, unknown>;
+    res.json({
+      status: "ok",
+      auth_required: Boolean(getIngestToken()),
+      openpilot_present: openpilot.present,
+      openpilot_dir: openpilot.dir,
+      openpilot,
+      os: envInfo.os,
+      arch: envInfo.arch,
+      disk: {
+        free_gb: envInfo.free_disk_gb,
+        total_gb: envInfo.total_disk_gb,
+        used_gb: envInfo.used_disk_gb,
+      },
+      ram: {
+        total_gb: envInfo.ram_gb,
+        available_gb: envInfo.available_ram_gb,
+      },
+      gpu: envInfo.gpu,
+      websocket_clients: counts.total,
+      publishers_count: counts.publishers,
+      subscribers_count: counts.subscribers,
+      total_telemetry_frames: hub.totalIngested,
+      last_telemetry_at: hub.latestFrame ? hub.latestFrame.timestamp : null,
+      clone_state: {
+        ...cloneState,
+        allow_runtime_clone: isRuntimeCloneAllowed(),
+      },
     });
-  } catch (err) {
-    cloneState.running = false;
-    cloneState.finished_at = nowSeconds();
-    cloneState.last_status = `error: ${err instanceof Error ? err.message : String(err)}`;
-  }
-
-  res.status(202).json({
-    accepted: true,
-    mode,
-    target_dir: targetDir,
-    clone_state: cloneState,
   });
-});
 
-app.get("/api/telemetry/latest", (_req: Request, res: Response) => {
-  res.json({
-    latest: hub.latestFrame,
-    total_ingested: hub.totalIngested,
-    history_size: hub.history.length,
+  app.get("/api/cars", (req: Request, res: Response) => {
+    const brand = typeof req.query.brand === "string" ? req.query.brand.slice(0, 64) : null;
+    const q = typeof req.query.q === "string" ? req.query.q.slice(0, 64) : null;
+    const limitRaw = typeof req.query.limit === "string" ? Number(req.query.limit) : 1000;
+    const limit = Number.isFinite(limitRaw) ? Math.min(5000, Math.max(1, Math.trunc(limitRaw))) : 1000;
+
+    const openpilotDir = resolveOpenpilotDir();
+    res.json(scanOpendbcCars(openpilotDir, brand, q, limit));
   });
-});
 
-app.post("/api/telemetry", (req: Request, res: Response) => {
-  const validated = validateTelemetryFrame(req.body);
-  if (!validated.ok) {
-    res.status(422).json({ detail: validated.error });
-    return;
-  }
-  const payload = hub.publishFrame(validated.data);
-  res.json({
-    ok: true,
-    subscribers: hub.counts().total,
-    telemetry: payload,
+  app.get("/api/clone", (_req: Request, res: Response) => {
+    res.json({
+      ...cloneState,
+      allow_runtime_clone: isRuntimeCloneAllowed(),
+      openpilot_dir: resolveOpenpilotDir(),
+    });
   });
-});
 
-app.post("/api/demo/start", (req: Request, res: Response) => {
-  const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
-  const stepsRaw = body.steps === undefined ? 60 : Number(body.steps);
-  const intervalRaw = body.interval_ms === undefined ? 150 : Number(body.interval_ms);
-  const source = body.source === undefined ? "demo-replay" : String(body.source);
-  const mode: "highway" | "city" = body.mode === "city" ? "city" : "highway";
-
-  if (!Number.isFinite(stepsRaw) || stepsRaw < 1 || stepsRaw > 600) {
-    res.status(422).json({ detail: "steps must be between 1 and 600" });
-    return;
-  }
-  if (!Number.isFinite(intervalRaw) || intervalRaw < 20 || intervalRaw > 2000) {
-    res.status(422).json({ detail: "interval_ms must be between 20 and 2000" });
-    return;
-  }
-  if (source.length < 1 || source.length > 64) {
-    res.status(422).json({ detail: "source must be between 1 and 64 characters" });
-    return;
-  }
-
-  const steps = Math.trunc(stepsRaw);
-  const intervalMs = Math.trunc(intervalRaw);
-
-  stopDemoLoop();
-
-  const firstFrame = buildDemoFrame(0, source, mode);
-  hub.publishFrame(firstFrame);
-
-  if (steps > 1) {
-    let step = 1;
-    demoTimer = setInterval(() => {
-      if (step >= steps) {
-        stopDemoLoop();
-        return;
-      }
-      hub.publishFrame(buildDemoFrame(step, source, mode));
-      step += 1;
-    }, intervalMs);
-  }
-
-  res.status(202).json({
-    started: true,
-    steps,
-    interval_ms: intervalMs,
-    mode,
-    first_frame: firstFrame,
-  });
-});
-
-app.post("/api/demo/stop", (_req: Request, res: Response) => {
-  const stopped = stopDemoLoop();
-  res.json({ stopped });
-});
-
-const server = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true });
-
-server.on("upgrade", (request, socket, head) => {
-  const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
-  if (url.pathname !== "/ws/telemetry") {
-    socket.destroy();
-    return;
-  }
-  const role = (url.searchParams.get("role") || "auto").trim().toLowerCase();
-  wss.handleUpgrade(request, socket, head, (ws) => {
-    if (!ALLOWED_WS_ROLES.has(role)) {
-      ws.close(1008, "Invalid role; expected publisher, subscriber, or auto");
+  app.post("/api/clone", requireIngestAuth, (req: Request, res: Response) => {
+    if (!isRuntimeCloneAllowed()) {
+      res.status(403).json({
+        detail: "Runtime cloning is disabled. Set ALLOW_RUNTIME_CLONE=1 to enable.",
+      });
+      return;
+    }
+    if (cloneState.running) {
+      res.status(409).json({ detail: "A clone operation is already running." });
       return;
     }
 
-    hub.connect(ws, role);
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const mode = body.mode === undefined ? "light" : String(body.mode);
+    const noPull = Boolean(body.no_pull);
 
-    ws.on("message", (raw) => {
-      let data: unknown;
-      try {
-        data = JSON.parse(raw.toString("utf-8"));
-      } catch {
-        ws.send(JSON.stringify({ type: "error", detail: "Invalid JSON payload" }));
-        return;
-      }
+    if (mode !== "light" && mode !== "sim") {
+      res.status(422).json({ detail: "Invalid mode; expected 'light' or 'sim'." });
+      return;
+    }
 
-      if (data && typeof data === "object" && !Array.isArray(data) && (data as Record<string, unknown>).type === "ping") {
-        ws.send(JSON.stringify({ type: "pong", ts: nowSeconds() }));
-        return;
-      }
+    if (!fs.existsSync(CLONE_SCRIPT)) {
+      res.status(500).json({ detail: `Missing clone script: ${CLONE_SCRIPT}` });
+      return;
+    }
 
-      if (role === "subscriber") {
-        ws.send(JSON.stringify({ type: "error", detail: "Subscriber role cannot publish telemetry" }));
-        return;
-      }
+    const targetDir = resolveOpenpilotDir();
+    const args = [CLONE_SCRIPT, "--mode", mode, "--target", targetDir];
+    if (noPull) args.push("--no-pull");
 
-      const validated = validateTelemetryFrame(data);
-      if (!validated.ok) {
-        ws.send(JSON.stringify({ type: "error", detail: `Invalid telemetry frame: ${validated.error}` }));
-        return;
-      }
+    cloneState.running = true;
+    cloneState.mode = mode;
+    cloneState.started_at = nowSeconds();
+    cloneState.finished_at = null;
+    cloneState.returncode = null;
+    cloneState.last_status = "running";
+    cloneState.output_tail = [];
 
-      hub.publishFrame(validated.data, ws);
-    });
+    const tail: string[] = [];
+    const pushLine = (line: string) => {
+      tail.push(line);
+      if (tail.length > 50) tail.shift();
+    };
 
-    ws.on("close", () => {
-      hub.disconnect(ws);
-    });
+    try {
+      cloneProc = spawn("bash", args, { stdio: ["ignore", "pipe", "pipe"] });
+      const handleChunk = (chunk: Buffer) => {
+        for (const line of chunk.toString("utf-8").split(/\r?\n/)) {
+          if (line.trim()) pushLine(line);
+        }
+      };
+      cloneProc.stdout?.on("data", handleChunk);
+      cloneProc.stderr?.on("data", handleChunk);
+      cloneProc.on("error", (err) => {
+        cloneState.last_status = `error: ${err.message}`;
+        cloneState.running = false;
+        cloneState.finished_at = nowSeconds();
+        cloneState.output_tail = tail;
+        cloneProc = null;
+      });
+      cloneProc.on("close", (code) => {
+        cloneState.returncode = code;
+        cloneState.last_status = code === 0 ? "completed" : `failed (exit ${code ?? -1})`;
+        cloneState.running = false;
+        cloneState.finished_at = nowSeconds();
+        cloneState.output_tail = tail;
+        cloneProc = null;
+      });
+    } catch (err) {
+      cloneState.running = false;
+      cloneState.finished_at = nowSeconds();
+      cloneState.last_status = `error: ${err instanceof Error ? err.message : String(err)}`;
+    }
 
-    ws.on("error", () => {
-      hub.disconnect(ws);
+    res.status(202).json({
+      accepted: true,
+      mode,
+      target_dir: targetDir,
+      clone_state: cloneState,
     });
   });
-});
 
-process.on("SIGTERM", () => {
-  stopDemoLoop();
-  if (cloneProc) {
-    cloneProc.kill("SIGTERM");
-  }
-  server.close(() => process.exit(0));
-});
+  app.get("/api/telemetry/latest", (_req: Request, res: Response) => {
+    res.json({
+      latest: hub.latestFrame,
+      total_ingested: hub.totalIngested,
+      history_size: hub.history.length,
+    });
+  });
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(`[teslangel] Hub listening on http://0.0.0.0:${PORT}`);
-});
+  app.post("/api/telemetry", requireIngestAuth, (req: Request, res: Response) => {
+    const validated = validateTelemetryFrame(req.body);
+    if (!validated.ok) {
+      res.status(422).json({ detail: validated.error });
+      return;
+    }
+    const payload = hub.publishFrame(validated.data);
+    res.json({
+      ok: true,
+      subscribers: hub.counts().total,
+      telemetry: payload,
+    });
+  });
+
+  app.post("/api/demo/start", requireIngestAuth, (req: Request, res: Response) => {
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const stepsRaw = body.steps === undefined ? 60 : Number(body.steps);
+    const intervalRaw = body.interval_ms === undefined ? 150 : Number(body.interval_ms);
+    const source = body.source === undefined ? "demo-replay" : String(body.source);
+    const mode: "highway" | "city" = body.mode === "city" ? "city" : "highway";
+
+    if (!Number.isFinite(stepsRaw) || stepsRaw < 1 || stepsRaw > 600) {
+      res.status(422).json({ detail: "steps must be between 1 and 600" });
+      return;
+    }
+    if (!Number.isFinite(intervalRaw) || intervalRaw < 20 || intervalRaw > 2000) {
+      res.status(422).json({ detail: "interval_ms must be between 20 and 2000" });
+      return;
+    }
+    if (source.length < 1 || source.length > 64) {
+      res.status(422).json({ detail: "source must be between 1 and 64 characters" });
+      return;
+    }
+
+    const steps = Math.trunc(stepsRaw);
+    const intervalMs = Math.trunc(intervalRaw);
+
+    stopDemoLoop();
+
+    const firstFrame = buildDemoFrame(0, source, mode);
+    hub.publishFrame(firstFrame);
+
+    if (steps > 1) {
+      let step = 1;
+      demoTimer = setInterval(() => {
+        if (step >= steps) {
+          stopDemoLoop();
+          return;
+        }
+        hub.publishFrame(buildDemoFrame(step, source, mode));
+        step += 1;
+      }, intervalMs);
+    }
+
+    res.status(202).json({
+      started: true,
+      steps,
+      interval_ms: intervalMs,
+      mode,
+      first_frame: firstFrame,
+    });
+  });
+
+  app.post("/api/demo/stop", requireIngestAuth, (_req: Request, res: Response) => {
+    const stopped = stopDemoLoop();
+    res.json({ stopped });
+  });
+
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ noServer: true });
+
+  server.on("upgrade", (request, socket, head) => {
+    const url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
+    if (url.pathname !== "/ws/telemetry") {
+      socket.destroy();
+      return;
+    }
+    const origin = typeof request.headers.origin === "string" ? request.headers.origin : undefined;
+    if (!isOriginAllowed(origin)) {
+      socket.destroy();
+      return;
+    }
+
+    const role = (url.searchParams.get("role") || "auto").trim().toLowerCase();
+    const headerToken = extractTokenFromHeaders(request.headers);
+
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      if (!ALLOWED_WS_ROLES.has(role)) {
+        ws.close(1008, "Invalid role; expected publisher, subscriber, or auto");
+        return;
+      }
+
+      const expectedToken = getIngestToken();
+      let wsPublisherAuthed = !expectedToken || isTokenValid(headerToken, expectedToken);
+
+      hub.connect(ws, role);
+
+      ws.on("message", (raw) => {
+        let data: unknown;
+        try {
+          data = JSON.parse(raw.toString("utf-8"));
+        } catch {
+          ws.send(JSON.stringify({ type: "error", detail: "Invalid JSON payload" }));
+          return;
+        }
+
+        if (data && typeof data === "object" && !Array.isArray(data)) {
+          const msgObj = data as Record<string, unknown>;
+          if (msgObj.type === "ping") {
+            ws.send(JSON.stringify({ type: "pong", ts: nowSeconds(), clientTs: msgObj.clientTs ?? null }));
+            return;
+          }
+          if (msgObj.type === "auth") {
+            const candidate = typeof msgObj.token === "string" ? msgObj.token : "";
+            wsPublisherAuthed = !expectedToken || isTokenValid(candidate, expectedToken);
+            ws.send(JSON.stringify({ type: "auth", ok: wsPublisherAuthed }));
+            return;
+          }
+        }
+
+        if (role === "subscriber") {
+          ws.send(JSON.stringify({ type: "error", detail: "Subscriber role cannot publish telemetry" }));
+          return;
+        }
+
+        if (!wsPublisherAuthed) {
+          ws.send(JSON.stringify({ type: "error", detail: "Unauthorized publisher: provide Bearer token or auth frame" }));
+          return;
+        }
+
+        const validated = validateTelemetryFrame(data);
+        if (!validated.ok) {
+          ws.send(JSON.stringify({ type: "error", detail: `Invalid telemetry frame: ${validated.error}` }));
+          return;
+        }
+
+        hub.publishFrame(validated.data, ws);
+      });
+
+      ws.on("close", () => {
+        hub.disconnect(ws);
+      });
+
+      ws.on("error", () => {
+        hub.disconnect(ws);
+      });
+    });
+  });
+
+  const shutdown = () => {
+    stopDemoLoop();
+    if (cloneProc) {
+      cloneProc.kill("SIGTERM");
+    }
+    wss.close();
+  };
+
+  return { app, server, hub, shutdown };
+}
+
+const isEntrypoint =
+  typeof process.argv[1] === "string" &&
+  path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isEntrypoint) {
+  const { server, shutdown } = createHubServer();
+
+  process.on("SIGTERM", () => {
+    shutdown();
+    server.close(() => process.exit(0));
+  });
+
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log(`[teslangel] Hub listening on http://0.0.0.0:${PORT}`);
+  });
+}

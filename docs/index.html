@@ -149,6 +149,28 @@
     .filter-group select {
       font-size: 0.8rem; padding: 6px 10px; border-radius: 8px;
     }
+    .diag-drawer {
+      margin-top: 10px; background: #0b111d; border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; font-size: 0.8rem;
+    }
+    .diag-drawer summary {
+      cursor: pointer; font-weight: 600; color: var(--accent); user-select: none;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .diag-grid {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 10px 0 8px;
+    }
+    @media (max-width: 720px) { .diag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .planner-log {
+      max-height: 120px; overflow-y: auto; font-family: var(--mono); font-size: 0.75rem;
+      background: #070b14; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; color: #cbd5e1;
+    }
+    .replay-bar {
+      display: none; align-items: center; gap: 8px; flex-wrap: wrap;
+      margin-top: 8px; padding: 7px 10px; background: #0b111d; border: 1px solid var(--accent); border-radius: 8px;
+      font-size: 0.78rem;
+    }
+    .replay-bar.active { display: flex; }
   </style>
 </head>
 <body>
@@ -202,21 +224,43 @@
         </label>
 
         <label class="filter-group">
+          <span data-i18n="lbl_weather_filter">Clima</span>
+          <select id="sel-weather" aria-label="Condición climática y luz">
+            <option value="clear">Despejado (μ 0.88)</option>
+            <option value="rain">Lluvia (μ 0.54)</option>
+            <option value="fog">Niebla (μ 0.68)</option>
+            <option value="night">Noche (Luces)</option>
+          </select>
+        </label>
+
+        <label class="filter-group">
           <span data-i18n="lbl_demo_filter">Acciones</span>
-          <select id="sel-sim-action" aria-label="Acciones de ruta y backend">
-            <option value="" data-i18n="opt_action_prompt">Demo / Backend...</option>
+          <select id="sel-sim-action" aria-label="Acciones de ruta, replay y backend">
+            <option value="" data-i18n="opt_action_prompt">Demo / Replay...</option>
             <option value="route" data-i18n="btn_route_drive">Conducir Ruta A → B</option>
             <option value="backend-demo" data-i18n="btn_demo_start">Demo Backend (/api/demo/start)</option>
             <option value="stop-all" data-i18n="btn_demo_stop">Detener Demo / Ruta</option>
+            <option value="export-session">Exportar Sesión (.json)</option>
+            <option value="import-session">Cargar Replay (.json)</option>
+            <option value="play-recorded">Reproducir Última Sesión</option>
             <option value="send-frame" data-i18n="btn_send_frame">Enviar Frame (/api/telemetry)</option>
             <option value="latest" data-i18n="btn_latest">Último Frame</option>
           </select>
         </label>
+        <input type="file" id="replay-file-input" accept="application/json,.json" hidden />
 
         <label class="inline-check" style="margin-left:auto;">
           <input type="checkbox" id="chk-stream-backend" />
           <span data-i18n="lbl_stream_hub">Transmitir Backend</span>
         </label>
+      </div>
+
+      <div id="replay-bar" class="replay-bar">
+        <strong style="color:var(--accent);">REPLAY</strong>
+        <button id="btn-replay-toggle" type="button">⏸ Pausar</button>
+        <input id="replay-scrubber" type="range" min="0" max="0" value="0" style="flex:1; min-width:140px;" aria-label="Progreso de replay" />
+        <span id="replay-counter" style="font-family:var(--mono);">0 / 0</span>
+        <button id="btn-replay-exit" type="button">Salir</button>
       </div>
 
       <div class="telemetry-top">
@@ -280,8 +324,22 @@
           <div class="metric"><div class="metric-label">steeringAngleDeg</div><div class="metric-val" id="t-steer">0.00°</div></div>
           <div class="metric"><div class="metric-label">laneCurvature</div><div class="metric-val" id="t-curv">0.00000</div></div>
           <div class="metric"><div class="metric-label">leadDistance</div><div class="metric-val" id="t-lead">-- m</div></div>
-          <div class="metric"><div class="metric-label">source</div><div class="metric-val" id="t-source" style="font-size:0.86rem;">--</div></div>
+          <div class="metric"><div class="metric-label">TTC / Freno</div><div class="metric-val" id="t-ttc">-- / 0 m</div></div>
         </div>
+
+        <details id="planner-diag-drawer" class="diag-drawer">
+          <summary>
+            <span>Diagnóstico del Planner, Física &amp; Latencia (Free Tier)</span>
+            <span class="muted" id="diag-summary-inline">FPS: -- · WS RTT: -- ms · Sesión: 0 frames</span>
+          </summary>
+          <div class="diag-grid">
+            <div class="metric"><div class="metric-label">Cámara FPS</div><div class="metric-val" id="d-fps">--</div></div>
+            <div class="metric"><div class="metric-label">WS Latencia</div><div class="metric-val" id="d-rtt">-- ms</div></div>
+            <div class="metric"><div class="metric-label">Adherencia (μ)</div><div class="metric-val" id="d-mu">0.88</div></div>
+            <div class="metric"><div class="metric-label">Buffer Replay</div><div class="metric-val" id="d-rec">0 frames</div></div>
+          </div>
+          <div id="planner-log-list" class="planner-log">Esperando decisiones del planificador autónomo...</div>
+        </details>
       </div>
     </section>
 
@@ -296,6 +354,7 @@
           <button id="btn-connect" class="primary" type="button" data-i18n="btn_connect">Conectar</button>
         </div>
         <div class="btn-row" style="margin-top:0; margin-bottom:10px;">
+          <input id="ingest-token-input" type="password" autocomplete="off" placeholder="INGEST_TOKEN (opcional, solo memoria)" style="flex:1; min-width:200px;" aria-label="Ingest Token en memoria" />
           <button id="btn-use-render" type="button">Render URL</button>
           <button id="btn-use-origin" type="button" data-i18n="btn_same_origin">Este servidor</button>
         </div>
@@ -351,7 +410,14 @@
     </section>
   </div>
 
-  <script>
+  <script type="module">
+    import {
+      getWeatherPreset,
+      calcStoppingDistanceM,
+      calcTtcSec,
+      stepBicycleController,
+      createSessionRecorder,
+    } from "./js/sim-physics.js";
     (function () {
       const RENDER_DEFAULT = "https://teslangel-openpilot-hub.onrender.com";
       const host = window.location.hostname || "";
@@ -461,14 +527,27 @@
       let lang = "es";
       let ws = null;
       let reconnectTimer = null;
+      let reconnectAttempt = 0;
+      let pingTimer = null;
+      let fallbackPollTimer = null;
+      let renderWakeStartedAt = null;
+      let ingestTokenMemory = "";
+      let backendConfig = { public_ws_url: null, auth_required: false };
       let simTimer = null;
       let simTick = 0;
       let allCarsData = null;
       let lastHubPostAt = 0;
+      let lastLoggedReason = "";
+      let fpsCounter = { frames: 0, lastTs: performance.now(), fps: 60 };
+      let wsRttMs = null;
       const speedHistory = [];
+      const plannerLogs = [];
+      const sessionRecorder = createSessionRecorder(600);
+      const replayState = { active: false, playing: false, frames: [], index: 0, timer: null };
 
       const camState = {
         envMode: "city", // "city" | "highway"
+        weather: "clear", // "clear" | "rain" | "fog" | "night"
         vEgo: 0,
         aEgo: 0,
         steerDeg: 0,
@@ -477,6 +556,8 @@
         curveFar: 0,
         engaged: false,
         leadDistance: 32,
+        stoppingDistM: 0,
+        ttcSec: null,
         source: "--",
         streetName: "Av. Central",
         nextIntersectionDistM: 99,
@@ -495,6 +576,18 @@
         lastAnimTs: performance.now(),
         manualEvent: null,
       };
+
+      function addPlannerLog(msg) {
+        if (!msg || msg === lastLoggedReason) return;
+        lastLoggedReason = msg;
+        const ts = new Date().toLocaleTimeString("es-CL", { hour12: false });
+        plannerLogs.unshift(`[${ts}] ${msg}`);
+        if (plannerLogs.length > 18) plannerLogs.pop();
+        const box = document.getElementById("planner-log-list");
+        if (box) {
+          box.textContent = plannerLogs.join("\n");
+        }
+      }
 
       // --- Organic Multi-Block City & Winding Highway Graph ---
       const MAP_W = 520;
@@ -946,6 +1039,11 @@
         if (f.mode === "city" || f.mode === "highway") {
           if (camState.envMode !== f.mode) setEnvMode(f.mode);
         }
+        if (typeof f.weather === "string" && ["clear", "rain", "fog", "night"].includes(f.weather)) {
+          camState.weather = f.weather;
+          const selW = document.getElementById("sel-weather");
+          if (selW && selW.value !== f.weather) selW.value = f.weather;
+        }
 
         camState.vEgo = vEgo;
         camState.aEgo = aEgo;
@@ -974,6 +1072,13 @@
           ];
         }
 
+        camState.stoppingDistM = Number.isFinite(Number(f.stoppingDistM))
+          ? Number(f.stoppingDistM)
+          : calcStoppingDistanceM(vEgo, camState.weather);
+        camState.ttcSec = f.ttcSec !== undefined
+          ? (f.ttcSec === null ? null : Number(f.ttcSec))
+          : calcTtcSec(vEgo, camState.detections, camState.redLight, camState.trafficSigns);
+
         if (typeof f.cameraFrame === "string" && f.cameraFrame.startsWith("data:image/") && f.cameraFrame !== camState.cameraImageSrc) {
           const img = new Image();
           img.onload = () => { camState.cameraImage = img; };
@@ -989,7 +1094,19 @@
         document.getElementById("t-steer").textContent = steer.toFixed(2) + "°";
         document.getElementById("t-curv").textContent = curv.toFixed(5);
         document.getElementById("t-lead").textContent = camState.leadDistance.toFixed(1) + " m";
-        document.getElementById("t-source").textContent = camState.source;
+        const ttcText = camState.ttcSec !== null ? `${camState.ttcSec.toFixed(1)}s` : "--";
+        document.getElementById("t-ttc").textContent = `${ttcText} / ${camState.stoppingDistM.toFixed(0)}m`;
+
+        const wp = getWeatherPreset(camState.weather);
+        const recSize = sessionRecorder.size();
+        const dMu = document.getElementById("d-mu");
+        const dRec = document.getElementById("d-rec");
+        if (dMu) dMu.textContent = `${wp.mu.toFixed(2)} (${wp.labelEs})`;
+        if (dRec) dRec.textContent = `${recSize} frames`;
+
+        if (camState.slowingReason) {
+          addPlannerLog(`${camState.streetName}: ${camState.slowingReason} · TTC=${ttcText} · Freno=${camState.stoppingDistM}m`);
+        }
 
         const ep = document.getElementById("engaged-pill");
         ep.textContent = engaged ? "ENGAGED" : "DISENGAGED";
@@ -1477,6 +1594,223 @@
         c.textAlign = "left";
       }
 
+      // --- Rich Scenery Primitives (Houses, Apartments, Shops, Trees, Flora & Fauna) ---
+      function slotHash(slot, salt) {
+        const s = Math.sin((slot + 1) * 12.9898 + salt * 78.233) * 43758.5453;
+        return s - Math.floor(s);
+      }
+
+      function drawSceneryTree(c, x, y, scale, variant, hasBlossoms) {
+        const trunkW = Math.max(2, 6.5 * scale);
+        const trunkH = (24 + variant * 10) * scale + 5;
+        c.fillStyle = "rgba(0,0,0,0.3)";
+        c.beginPath();
+        c.ellipse(x, y + 1, 14 * scale + 3, Math.max(2, 4 * scale), 0, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = "#451a03";
+        c.fillRect(x - trunkW * 0.5, y - trunkH, trunkW, trunkH);
+
+        if (variant < 0.35) {
+          // Layered pine tree
+          const tiers = [
+            { dy: 0.72, w: 19, h: 24, col: "#14532d" },
+            { dy: 1.15, w: 15, h: 21, col: "#166534" },
+            { dy: 1.55, w: 10, h: 16, col: "#15803d" },
+          ];
+          for (const t of tiers) {
+            c.fillStyle = t.col;
+            c.beginPath();
+            c.moveTo(x, y - trunkH * t.dy - t.h * scale);
+            c.lineTo(x + t.w * scale + 3, y - trunkH * t.dy + 4 * scale);
+            c.lineTo(x - t.w * scale - 3, y - trunkH * t.dy + 4 * scale);
+            c.closePath();
+            c.fill();
+          }
+        } else {
+          // Broadleaf / jacaranda / park tree canopy
+          const r = (17 + variant * 6) * scale + 5;
+          const cy = y - trunkH - r * 0.45;
+          c.fillStyle = hasBlossoms ? "#581c87" : "#14532d";
+          c.beginPath(); c.arc(x - r * 0.4, cy + r * 0.2, r * 0.78, 0, Math.PI * 2); c.fill();
+          c.beginPath(); c.arc(x + r * 0.4, cy + r * 0.2, r * 0.78, 0, Math.PI * 2); c.fill();
+          c.fillStyle = hasBlossoms ? "#9333ea" : "#15803d";
+          c.beginPath(); c.arc(x, cy - r * 0.15, r * 0.92, 0, Math.PI * 2); c.fill();
+          c.fillStyle = hasBlossoms ? "rgba(216, 180, 254, 0.55)" : "rgba(74, 222, 128, 0.25)";
+          c.beginPath(); c.arc(x - r * 0.18, cy - r * 0.35, r * 0.42, 0, Math.PI * 2); c.fill();
+        }
+      }
+
+      function drawFloraBush(c, x, y, scale, hasFlowers, flowerHue) {
+        const rx = 12 * scale + 4;
+        const ry = 7 * scale + 3;
+        c.fillStyle = "#166534";
+        c.beginPath(); c.ellipse(x, y - ry * 0.6, rx, ry, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "#22c55e";
+        c.beginPath(); c.ellipse(x - rx * 0.25, y - ry * 0.9, rx * 0.55, ry * 0.65, 0, 0, Math.PI * 2); c.fill();
+        if (hasFlowers && scale > 0.25) {
+          c.fillStyle = flowerHue;
+          for (let f = -1; f <= 1; f++) {
+            c.beginPath();
+            c.arc(x + f * rx * 0.38, y - ry * (0.7 + Math.abs(f) * 0.15), Math.max(1.2, 2.2 * scale), 0, Math.PI * 2);
+            c.fill();
+          }
+        }
+      }
+
+      function drawStreetLamp(c, x, y, scale, side) {
+        const poleH = 68 * scale + 16;
+        const arm = -side * (16 * scale + 4);
+        c.strokeStyle = "#475569";
+        c.lineWidth = Math.max(1.4, 3 * scale);
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x, y - poleH);
+        c.lineTo(x + arm, y - poleH + 3 * scale);
+        c.stroke();
+        // Warm glow bulb
+        c.fillStyle = "rgba(253, 224, 71, 0.22)";
+        c.beginPath();
+        c.arc(x + arm, y - poleH + 4 * scale, 10 * scale + 4, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#fef08a";
+        c.beginPath();
+        c.arc(x + arm, y - poleH + 4 * scale, Math.max(1.8, 3.2 * scale), 0, Math.PI * 2);
+        c.fill();
+      }
+
+      function drawHouseOrApartment(c, x, y, scale, side, h1, h2, h3) {
+        const arch = Math.floor(h1 * 4); // 0: pitched house, 1: apartment w/ balconies, 2: shop+condo, 3: chalet duplex
+        if (arch === 0 || arch === 3) {
+          // Residential House / Chalet with pitched roof, porch & warm windows
+          const bw = (66 + h2 * 26) * scale + 18;
+          const bh = (52 + h3 * 22) * scale + 14;
+          const roofH = (22 + h2 * 10) * scale + 6;
+          const bx = side < 0 ? x - bw * 0.92 : x - bw * 0.08;
+          const by = y - bh;
+
+          const wallColors = ["#475569", "#78350f", "#57534e", "#334155"];
+          const roofColors = ["#7f1d1d", "#9a3412", "#1e293b", "#451a03"];
+          c.fillStyle = wallColors[Math.floor(h2 * wallColors.length)];
+          c.fillRect(bx, by, bw, bh);
+          c.strokeStyle = "rgba(15, 23, 42, 0.8)";
+          c.lineWidth = 1.2;
+          c.strokeRect(bx, by, bw, bh);
+
+          // Pitched gable roof
+          c.fillStyle = roofColors[Math.floor(h3 * roofColors.length)];
+          c.beginPath();
+          c.moveTo(bx - bw * 0.07, by + 2);
+          c.lineTo(bx + bw * 0.5, by - roofH);
+          c.lineTo(bx + bw * 1.07, by + 2);
+          c.closePath();
+          c.fill();
+          c.stroke();
+
+          // Chimney on chalet
+          if (arch === 3) {
+            c.fillStyle = "#334155";
+            c.fillRect(bx + bw * 0.7, by - roofH * 0.78, bw * 0.12, roofH * 0.55);
+          }
+
+          // Warm doorway & cozy windows
+          const winW = bw * 0.22;
+          const winH = bh * 0.28;
+          c.fillStyle = "#fef08a";
+          c.fillRect(bx + bw * 0.14, by + bh * 0.25, winW, winH);
+          c.fillRect(bx + bw * 0.64, by + bh * 0.25, winW, winH);
+          c.fillStyle = "#451a03";
+          c.fillRect(bx + bw * 0.42, by + bh * 0.46, bw * 0.16, bh * 0.54);
+          // Front garden hedge
+          drawFloraBush(c, bx + bw * 0.22, y + 1, scale * 0.85, h2 > 0.4, h3 > 0.5 ? "#f472b6" : "#facc15");
+        } else if (arch === 1) {
+          // Multi-story Apartment Building with balconies & terrace
+          const bw = (78 + h2 * 38) * scale + 20;
+          const bh = (128 + h3 * 90) * scale + 28;
+          const bx = side < 0 ? x - bw * 0.92 : x - bw * 0.08;
+          const by = y - bh;
+          const facades = ["#1e293b", "#27272a", "#172554", "#334155"];
+          c.fillStyle = facades[Math.floor(h2 * facades.length)];
+          c.fillRect(bx, by, bw, bh);
+          c.strokeStyle = "#0f172a";
+          c.lineWidth = 1.2;
+          c.strokeRect(bx, by, bw, bh);
+
+          // Rooftop parapet + subtle warning beacon
+          c.fillStyle = "#475569";
+          c.fillRect(bx - 2, by - 4 * scale, bw + 4, Math.max(2, 5 * scale));
+          if (h3 > 0.55) {
+            c.fillStyle = "rgba(239, 68, 68, 0.85)";
+            c.beginPath(); c.arc(bx + bw * 0.5, by - 6 * scale, Math.max(1.5, 2.5 * scale), 0, Math.PI * 2); c.fill();
+          }
+
+          // Windows & horizontal balcony railings per floor
+          const floorStep = Math.max(12, 24 * scale);
+          let fl = 0;
+          for (let wy = by + floorStep * 0.5; wy < y - floorStep * 0.7; wy += floorStep) {
+            fl++;
+            const litL = slotHash(fl + Math.floor(h2 * 10), 3) > 0.35;
+            const litR = slotHash(fl + Math.floor(h3 * 10), 7) > 0.4;
+            c.fillStyle = litL ? "rgba(253, 224, 71, 0.75)" : "rgba(56, 189, 248, 0.16)";
+            c.fillRect(bx + bw * 0.12, wy, bw * 0.28, floorStep * 0.48);
+            c.fillStyle = litR ? "rgba(253, 224, 71, 0.65)" : "rgba(56, 189, 248, 0.16)";
+            c.fillRect(bx + bw * 0.6, wy, bw * 0.28, floorStep * 0.48);
+            // Balcony bar
+            c.fillStyle = "#64748b";
+            c.fillRect(bx + bw * 0.08, wy + floorStep * 0.48, bw * 0.36, Math.max(1.5, 2.5 * scale));
+            c.fillRect(bx + bw * 0.56, wy + floorStep * 0.48, bw * 0.36, Math.max(1.5, 2.5 * scale));
+          }
+        } else {
+          // Urban Condo + Ground Floor Shop / Café with bright awning
+          const bw = (74 + h2 * 30) * scale + 18;
+          const bh = (96 + h3 * 70) * scale + 22;
+          const bx = side < 0 ? x - bw * 0.92 : x - bw * 0.08;
+          const by = y - bh;
+          c.fillStyle = "#1e293b";
+          c.fillRect(bx, by, bw, bh);
+          c.strokeStyle = "#334155";
+          c.strokeRect(bx, by, bw, bh);
+
+          // Upper glass curtain wall
+          c.fillStyle = "rgba(56, 189, 248, 0.22)";
+          for (let wy = by + 8 * scale; wy < y - bh * 0.34; wy += Math.max(9, 16 * scale)) {
+            c.fillRect(bx + bw * 0.1, wy, bw * 0.8, Math.max(3, 8 * scale));
+          }
+          // Ground shopfront awning + warm interior glow
+          const awningColors = ["#0284c7", "#059669", "#d97706", "#dc2626"];
+          c.fillStyle = "rgba(254, 240, 138, 0.72)";
+          c.fillRect(bx + bw * 0.12, y - bh * 0.24, bw * 0.76, bh * 0.24);
+          c.fillStyle = awningColors[Math.floor(h2 * awningColors.length)];
+          c.fillRect(bx - 2, y - bh * 0.28, bw + 4, Math.max(4, bh * 0.07));
+        }
+      }
+
+      function drawAmbientBird(c, x, y, scale, wingPhase) {
+        const s = Math.max(3, 9 * scale);
+        const flap = Math.sin(wingPhase) * s * 0.45;
+        c.strokeStyle = "rgba(203, 213, 225, 0.65)";
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(x - s, y + flap);
+        c.quadraticCurveTo(x - s * 0.4, y - s * 0.4, x, y);
+        c.quadraticCurveTo(x + s * 0.4, y - s * 0.4, x + s, y + flap);
+        c.stroke();
+      }
+
+      function drawShoulderDeer(c, x, y, scale) {
+        const w = 36 * scale + 8;
+        const h = 30 * scale + 7;
+        c.strokeStyle = "#78350f";
+        c.lineWidth = Math.max(1.2, 2.2 * scale);
+        c.beginPath();
+        c.moveTo(x - w * 0.2, y - h * 0.35); c.lineTo(x - w * 0.22, y);
+        c.moveTo(x + w * 0.2, y - h * 0.35); c.lineTo(x + w * 0.22, y);
+        c.stroke();
+        c.fillStyle = "#92400e";
+        c.beginPath(); c.ellipse(x, y - h * 0.42, w * 0.3, h * 0.16, 0, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.ellipse(x + w * 0.28, y - h * 0.62, w * 0.12, h * 0.1, 0.3, 0, Math.PI * 2); c.fill();
+      }
+
       // --- Front Camera 60 FPS Continuous Loop ---
       const canvas = document.getElementById("front-cam");
       const ctx = canvas.getContext("2d");
@@ -1507,6 +1841,25 @@
         const hudSpeed = document.getElementById("hud-speed-val");
         if (hudSpeed) hudSpeed.textContent = `${Math.round(smoothCam.vEgo * 3.6)} km/h`;
 
+        fpsCounter.frames += 1;
+        if (now - fpsCounter.lastTs >= 600) {
+          fpsCounter.fps = Math.round((fpsCounter.frames * 1000) / (now - fpsCounter.lastTs));
+          fpsCounter.frames = 0;
+          fpsCounter.lastTs = now;
+          const dFps = document.getElementById("d-fps");
+          const dInline = document.getElementById("diag-summary-inline");
+          if (dFps) dFps.textContent = `${fpsCounter.fps} fps`;
+          if (dInline) {
+            const rttLbl = wsRttMs !== null ? `${wsRttMs} ms` : "-- ms";
+            dInline.textContent = `FPS: ${fpsCounter.fps} · WS RTT: ${rttLbl} · Sesión: ${sessionRecorder.size()} frames`;
+          }
+        }
+
+        const weather = camState.weather || "clear";
+        const isNight = weather === "night";
+        const isRain = weather === "rain";
+        const isFog = weather === "fog";
+
         const w = canvas.width;
         const h = canvas.height;
         const isCity = camState.envMode === "city";
@@ -1520,29 +1873,100 @@
         if (camState.cameraImage) {
           ctx.drawImage(camState.cameraImage, 0, 0, w, h);
         } else {
+          // Weather-aware sky gradient (clear twilight / storm rain / misty fog / deep night)
           const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
-          sky.addColorStop(0, isCity ? "#071022" : "#050b18");
-          sky.addColorStop(0.65, isCity ? "#13294b" : "#0f2342");
-          sky.addColorStop(1, isCity ? "#1e3a5f" : "#1d4ed8");
+          if (isNight) {
+            sky.addColorStop(0, "#020617");
+            sky.addColorStop(0.6, "#090f24");
+            sky.addColorStop(1, "#131c38");
+          } else if (isRain) {
+            sky.addColorStop(0, "#0f172a");
+            sky.addColorStop(0.6, "#1e293b");
+            sky.addColorStop(1, "#334155");
+          } else if (isFog) {
+            sky.addColorStop(0, "#334155");
+            sky.addColorStop(0.6, "#475569");
+            sky.addColorStop(1, "#64748b");
+          } else {
+            sky.addColorStop(0, isCity ? "#081229" : "#061024");
+            sky.addColorStop(0.55, isCity ? "#162d54" : "#12305a");
+            sky.addColorStop(1, isCity ? "#254b7c" : "#1d4ed8");
+          }
           ctx.fillStyle = sky;
           ctx.fillRect(0, 0, w, horizonY + 2);
 
-          if (!isCity) {
-            ctx.fillStyle = "#0b1526";
+          if (isNight) {
+            ctx.fillStyle = "rgba(248, 250, 252, 0.55)";
+            for (let st = 0; st < 22; st++) {
+              const sx = ((st * 137) % w);
+              const sy = ((st * 53) % Math.max(20, horizonY - 24));
+              ctx.fillRect(sx, sy, 1.8, 1.8);
+            }
+          }
+
+          // Soft moon + clouds + ambient birds in sky
+          if (!isFog) {
+            ctx.fillStyle = isNight ? "rgba(248, 250, 252, 0.95)" : "rgba(241, 245, 249, 0.85)";
+            ctx.beginPath(); ctx.arc(w * 0.82 - nearShift * 0.04, horizonY * 0.34, 15, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.fillStyle = isRain ? "rgba(71, 85, 105, 0.45)" : "rgba(148, 163, 184, 0.14)";
+          for (let cl = 0; cl < 4; cl++) {
+            const cxCloud = ((cl * 260 + now * 0.008 - nearShift * 0.08) % (w + 180)) - 90;
+            ctx.beginPath();
+            ctx.ellipse(cxCloud, horizonY * (0.28 + (cl % 2) * 0.18), 58, 14, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          const tSec = now * 0.001;
+          if (!isNight && !isRain) {
+            for (let bd = 0; bd < 3; bd++) {
+              const bx = ((w * 0.22 + bd * 34 + tSec * 16 - nearShift * 0.08) % (w + 40)) - 20;
+              const by = horizonY * (0.38 + bd * 0.08) + Math.sin(tSec * 2 + bd) * 4;
+              drawAmbientBird(ctx, bx, by, 0.9 - bd * 0.15, tSec * 6 + bd * 1.4);
+            }
+          }
+
+          if (isCity) {
+            // Distant layered city skyline silhouette
+            ctx.fillStyle = "#0b1426";
+            for (let sx = 0; sx < w; sx += 34) {
+              const sh = 14 + Math.abs(Math.sin((sx + 19) * 0.09)) * 34;
+              ctx.fillRect(sx, horizonY - sh, 30, sh + 2);
+              if (sh > 32) {
+                ctx.fillStyle = "rgba(253, 224, 71, 0.22)";
+                ctx.fillRect(sx + 6, horizonY - sh + 6, 4, 4);
+                ctx.fillRect(sx + 16, horizonY - sh + 12, 4, 4);
+                ctx.fillStyle = "#0b1426";
+              }
+            }
+          } else {
+            // Layered mountain ridge + forested foothills
+            ctx.fillStyle = "#0c1b33";
             ctx.beginPath();
             ctx.moveTo(0, horizonY);
-            for (let x = 0; x <= w; x += 48) {
-              const ridge = Math.sin((x + nearShift * 0.14) * 0.014) * 15 + Math.cos(x * 0.032) * 8;
-              ctx.lineTo(x, horizonY - 10 - Math.abs(ridge));
+            for (let x = 0; x <= w; x += 40) {
+              const ridge = Math.sin((x + nearShift * 0.14) * 0.013) * 18 + Math.cos(x * 0.031) * 9;
+              ctx.lineTo(x, horizonY - 12 - Math.abs(ridge));
+            }
+            ctx.lineTo(w, horizonY + 2);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = "#0b291e";
+            ctx.beginPath();
+            ctx.moveTo(0, horizonY);
+            for (let x = 0; x <= w; x += 24) {
+              const treeLine = Math.abs(Math.sin((x + nearShift * 0.2) * 0.06)) * 10 + 4;
+              ctx.lineTo(x, horizonY - treeLine);
             }
             ctx.lineTo(w, horizonY + 2);
             ctx.closePath();
             ctx.fill();
           }
 
+          // Grassy / urban landscaped ground instead of void
           const gnd = ctx.createLinearGradient(0, horizonY, 0, h);
-          gnd.addColorStop(0, isCity ? "#111827" : "#091418");
-          gnd.addColorStop(1, "#070b12");
+          gnd.addColorStop(0, isCity ? "#12211d" : "#0b2218");
+          gnd.addColorStop(1, isCity ? "#0d1717" : "#07140f");
           ctx.fillStyle = gnd;
           ctx.fillRect(0, horizonY, w, h - horizonY);
         }
@@ -1559,10 +1983,30 @@
         }
 
         if (!camState.cameraImage) {
-          // Asphalt
           const roadHalf = isCity ? 1.35 : 1.75;
-          ctx.beginPath();
           const steps = 22;
+
+          if (isCity) {
+            // Urban sidewalks & grassy planter verges flanking the road
+            for (const side of [-1, 1]) {
+              ctx.beginPath();
+              for (let i = 0; i <= steps; i++) {
+                const p = project(i / steps, side * roadHalf);
+                if (i === 0) ctx.moveTo(p.x, p.y);
+                else ctx.lineTo(p.x, p.y);
+              }
+              for (let i = steps; i >= 0; i--) {
+                const p = project(i / steps, side * (roadHalf + 0.72));
+                ctx.lineTo(p.x, p.y);
+              }
+              ctx.closePath();
+              ctx.fillStyle = "#263142";
+              ctx.fill();
+            }
+          }
+
+          // Asphalt road surface
+          ctx.beginPath();
           for (let i = 0; i <= steps; i++) {
             const p = project(i / steps, -roadHalf);
             if (i === 0) ctx.moveTo(p.x, p.y);
@@ -1600,39 +2044,43 @@
               ctx.restore();
             }
 
-            // Varied city blocks (buildings + park trees)
-            const blockSpan = 0.2;
-            const phase = (camState.roadOffset * 0.022);
+            // Depth-sorted diverse city scenery (houses, apartments, shops, parks, flora & streetlamps)
+            const blockSpan = 0.14;
+            const worldStep = (camState.roadOffset * 0.025) / blockSpan;
+            const baseSlot = Math.floor(worldStep);
             const isParkZone = /Parque|Plaza|Río/i.test(camState.streetName || "");
-            for (const side of [-1, 1]) {
-              for (let b = 0; b < 5; b++) {
-                const slot = Math.floor(phase / blockSpan) + b;
-                const z = ((b * blockSpan) - (phase % blockSpan) + 1) % 1;
-                if (z > 0.92 || z < 0.06) continue;
-                const p = project(z, side * 1.98);
-                const hash = Math.abs(Math.sin((slot + 1) * 12.9898 + side * 78.233));
-                if (isParkZone && hash > 0.45) {
-                  // Park trees along green blocks
-                  const trunkH = 26 * p.scale + 6;
-                  ctx.fillStyle = "#451a03";
-                  ctx.fillRect(p.x - 3 * p.scale, p.y - trunkH, Math.max(2, 6 * p.scale), trunkH);
-                  ctx.fillStyle = "#15803d";
-                  ctx.beginPath();
-                  ctx.arc(p.x, p.y - trunkH - 10 * p.scale, 18 * p.scale + 6, 0, Math.PI * 2);
-                  ctx.fill();
+
+            for (let b = 7; b >= 0; b--) {
+              const slotIdx = baseSlot + b;
+              const z = (slotIdx - worldStep) * blockSpan;
+              if (z > 0.94 || z < 0.03) continue;
+
+              for (const side of [-1, 1]) {
+                const h1 = slotHash(slotIdx, side * 11 + 1);
+                const h2 = slotHash(slotIdx, side * 23 + 2);
+                const h3 = slotHash(slotIdx, side * 37 + 3);
+
+                // Outer buildings or park grove
+                const pBldg = project(z, side * 2.28);
+                if (isParkZone && h1 > 0.25) {
+                  drawSceneryTree(ctx, pBldg.x, pBldg.y, pBldg.scale * 1.1, h2, h3 > 0.65);
+                  drawFloraBush(ctx, pBldg.x - side * 16 * pBldg.scale, pBldg.y + 2, pBldg.scale, true, "#f472b6");
+                } else if (h1 < 0.18) {
+                  // Pocket neighborhood park with double trees & flowers
+                  drawSceneryTree(ctx, pBldg.x, pBldg.y, pBldg.scale * 1.05, h2, h3 > 0.55);
+                  drawFloraBush(ctx, pBldg.x - side * 18 * pBldg.scale, pBldg.y + 2, pBldg.scale, true, "#facc15");
                 } else {
-                  const bw = (70 + hash * 48) * p.scale + 16;
-                  const bh = (110 + hash * 120) * p.scale + 24;
-                  const bx = side < 0 ? p.x - bw * 0.85 : p.x - bw * 0.15;
-                  const by = p.y - bh;
-                  ctx.fillStyle = hash > 0.65 ? "#131c2e" : "#0f172a";
-                  ctx.fillRect(bx, by, bw, bh);
-                  ctx.strokeStyle = "#1e293b";
-                  ctx.strokeRect(bx, by, bw, bh);
-                  ctx.fillStyle = hash > 0.5 ? "rgba(250, 204, 21, 0.25)" : "rgba(56, 189, 248, 0.18)";
-                  for (let wy = by + 10; wy < p.y - 14; wy += Math.max(8, 18 * p.scale)) {
-                    ctx.fillRect(bx + 6, wy, bw * 0.25, Math.max(3, 6 * p.scale));
-                    ctx.fillRect(bx + bw * 0.55, wy, bw * 0.25, Math.max(3, 6 * p.scale));
+                  drawHouseOrApartment(ctx, pBldg.x, pBldg.y, pBldg.scale, side, h1, h2, h3);
+                }
+
+                // Sidewalk boulevard trees, flower bushes & streetlamps along the curb
+                const pCurb = project(z, side * 1.56);
+                if (slotIdx % 2 === 0) {
+                  drawStreetLamp(ctx, pCurb.x, pCurb.y, pCurb.scale, side);
+                } else {
+                  drawSceneryTree(ctx, pCurb.x, pCurb.y, pCurb.scale * 0.78, h3, h1 > 0.7);
+                  if (h2 > 0.4) {
+                    drawFloraBush(ctx, pCurb.x + side * 10 * pCurb.scale, pCurb.y + 1, pCurb.scale * 0.75, true, h3 > 0.5 ? "#facc15" : "#fb7185");
                   }
                 }
               }
@@ -1652,6 +2100,41 @@
               }
             }
           } else {
+            // Highway forest, flora, occasional country houses & shoulder wildlife
+            const hwySpan = 0.13;
+            const worldStep = (camState.roadOffset * 0.028) / hwySpan;
+            const baseSlot = Math.floor(worldStep);
+
+            for (let b = 7; b >= 0; b--) {
+              const slotIdx = baseSlot + b;
+              const z = (slotIdx - worldStep) * hwySpan;
+              if (z > 0.94 || z < 0.03) continue;
+
+              for (const side of [-1, 1]) {
+                const h1 = slotHash(slotIdx, side * 17 + 5);
+                const h2 = slotHash(slotIdx, side * 29 + 9);
+                const h3 = slotHash(slotIdx, side * 41 + 13);
+
+                // Forest backdrop trees + shrubs
+                const pFar = project(z, side * (2.35 + h1 * 0.65));
+                if (h1 > 0.88) {
+                  // Distant country house/cabin in the countryside
+                  drawHouseOrApartment(ctx, pFar.x, pFar.y, pFar.scale * 0.85, side, 0.1, h2, h3);
+                } else {
+                  drawSceneryTree(ctx, pFar.x, pFar.y, pFar.scale * (1.0 + h2 * 0.35), h1 * 0.6, false);
+                }
+
+                const pMid = project(z, side * 2.12);
+                drawFloraBush(ctx, pMid.x, pMid.y, pMid.scale, h2 > 0.55, "#facc15");
+
+                // Occasional wildlife safely grazing behind highway fence
+                if (h3 > 0.84) {
+                  const pDeer = project(z, side * 2.25);
+                  drawShoulderDeer(ctx, pDeer.x, pDeer.y, pDeer.scale);
+                }
+              }
+            }
+
             // Highway metallic guardrails scrolling in perspective
             for (const side of [-1, 1]) {
               ctx.beginPath();
@@ -1697,6 +2180,21 @@
               ctx.stroke();
             }
           }
+          // Night volumetric headlight beams on asphalt
+          if (isNight) {
+            const beamG = ctx.createRadialGradient(w * 0.5 + nearShift * 0.2, h, 20, w * 0.5 + nearShift * 0.4, horizonY + 30, h * 0.58);
+            beamG.addColorStop(0, "rgba(254, 249, 195, 0.26)");
+            beamG.addColorStop(0.55, "rgba(224, 242, 254, 0.10)");
+            beamG.addColorStop(1, "rgba(15, 23, 42, 0)");
+            ctx.fillStyle = beamG;
+            ctx.beginPath();
+            ctx.moveTo(w * 0.34, h);
+            ctx.lineTo(w * 0.25 + nearShift * 0.6, horizonY + 20);
+            ctx.lineTo(w * 0.75 + nearShift * 0.6, horizonY + 20);
+            ctx.lineTo(w * 0.66, h);
+            ctx.closePath();
+            ctx.fill();
+          }
         }
 
         // Predicted OpenPilot Trajectory Path Carpet
@@ -1733,7 +2231,23 @@
         ctx.lineWidth = 2.5;
         ctx.stroke();
 
-        const maxRange = isCity ? 70 : 115;
+        const maxRange = (isCity ? 70 : 115) * getWeatherPreset(weather).sensorRangeFactor;
+
+        // Projected physical braking distance bar on asphalt (depends on speed & weather grip mu)
+        if (smoothCam.vEgo > 1.5) {
+          const brakeM = calcStoppingDistanceM(smoothCam.vEgo, weather);
+          const bz = Math.min(0.84, Math.max(0.06, brakeM / maxRange));
+          const bL = project(bz, -0.44);
+          const bR = project(bz, 0.44);
+          ctx.strokeStyle = isRain ? "rgba(248, 113, 113, 0.9)" : "rgba(56, 189, 248, 0.85)";
+          ctx.lineWidth = Math.max(2, 4 * bL.scale);
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(bL.x, bL.y); ctx.lineTo(bR.x, bR.y); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = isRain ? "#fca5a5" : "#bae6fd";
+          ctx.font = "bold 9.5px ui-monospace, monospace";
+          ctx.fillText(`FRENO ${Math.round(brakeM)}m`, bR.x + 6, bR.y + 3);
+        }
 
         // Pavement markings for active traffic signs (STOP line / Turn arrow / Crosswalk)
         const activeSigns = camState.trafficSigns || [];
@@ -1899,18 +2413,43 @@
           ctx.fillText("▶", 212, 54);
         }
 
-        // Top-right sensor summary
-        ctx.fillStyle = "rgba(7, 11, 20, 0.78)";
-        roundRectPath(ctx, w - 256, 14, 242, 54, 8);
+        // Rain / Fog atmospheric foreground overlays
+        if (isRain) {
+          ctx.strokeStyle = "rgba(186, 230, 253, 0.28)";
+          ctx.lineWidth = 1.2;
+          const dropPhase = (now * 0.9) % h;
+          ctx.beginPath();
+          for (let r = 0; r < 65; r++) {
+            const rx = ((r * 73 + now * 0.08) % w);
+            const ry = ((r * 97 + dropPhase) % h);
+            ctx.moveTo(rx, ry);
+            ctx.lineTo(rx - 5, ry + 16);
+          }
+          ctx.stroke();
+        } else if (isFog) {
+          const fogGrad = ctx.createLinearGradient(0, horizonY - 24, 0, h * 0.72);
+          fogGrad.addColorStop(0, "rgba(148, 163, 184, 0.52)");
+          fogGrad.addColorStop(1, "rgba(148, 163, 184, 0)");
+          ctx.fillStyle = fogGrad;
+          ctx.fillRect(0, horizonY - 24, w, h * 0.55);
+        }
+
+        // Top-right sensor summary + Weather + TTC
+        ctx.fillStyle = "rgba(7, 11, 20, 0.82)";
+        roundRectPath(ctx, w - 266, 14, 252, 62, 8);
         ctx.fill();
         ctx.strokeStyle = "#24344f";
         ctx.lineWidth = 1.5;
         ctx.stroke();
         ctx.fillStyle = "#38bdf8";
         ctx.font = "bold 11px ui-monospace, monospace";
-        ctx.fillText(`${isCity ? "CIUDAD" : "AUTOPISTA"} · ${camState.streetName}`, w - 246, 34);
+        ctx.fillText(`${isCity ? "CIUDAD" : "AUTOPISTA"} · ${camState.streetName}`, w - 256, 33);
         ctx.fillStyle = "#cbd5e1";
-        ctx.fillText(`STEER ${camState.steerDeg.toFixed(1)}°  ACCEL ${camState.aEgo.toFixed(2)}m/s²`, w - 246, 54);
+        ctx.fillText(`STEER ${camState.steerDeg.toFixed(1)}° · ACC ${camState.aEgo.toFixed(1)}m/s²`, w - 256, 51);
+        const wpHud = getWeatherPreset(weather);
+        const ttcHud = camState.ttcSec !== null ? `TTC ${camState.ttcSec.toFixed(1)}s` : `TTC OK`;
+        ctx.fillStyle = camState.ttcSec !== null && camState.ttcSec < 2.2 ? "#f87171" : "#94a3b8";
+        ctx.fillText(`${wpHud.labelEs.toUpperCase()} μ=${wpHud.mu} · ${ttcHud} · ${fpsCounter.fps}fps`, w - 256, 68);
 
         // Top-center active warning banner
         let bannerText = null;
@@ -2156,6 +2695,14 @@
         syncPlayButton();
       }
 
+      function buildAuthHeaders(extra = {}) {
+        const headers = { ...extra };
+        if (ingestTokenMemory) {
+          headers.Authorization = `Bearer ${ingestTokenMemory}`;
+        }
+        return headers;
+      }
+
       async function maybePostFrameToHub(frame) {
         if (!document.getElementById("chk-stream-backend").checked) return;
         const now = Date.now();
@@ -2164,7 +2711,7 @@
         try {
           await fetch(currentBase() + "/api/telemetry", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: buildAuthHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify(frame),
           });
         } catch (_) {}
@@ -2384,10 +2931,20 @@
             });
           }
 
-          // Smooth longitudinal acceleration controller
-          const speedDiff = targetSpeed - camState.vEgo;
-          const accelCmd = Math.max(-4.5, Math.min(2.6, speedDiff * 1.4));
-          const nextSpeed = Math.max(0, camState.vEgo + accelCmd * dt);
+          // Kinematic bicycle controller + weather friction mu + steering rate clamp
+          const phys = stepBicycleController({
+            currentSpeedMs: camState.vEgo,
+            targetSpeedMs: targetSpeed,
+            currentSteerDeg: camState.steerDeg,
+            headingErrNearRad: headingErrNear,
+            curveAbsRad: maxTurnAhead,
+            weatherId: camState.weather,
+            dt,
+          });
+          const nextSpeed = phys.nextSpeed;
+          const accelCmd = phys.accelCmd;
+          const steerDeg = phys.steerDeg;
+          const curv = phys.laneCurvature;
           routeState.progressMeters = Math.min(routeState.totalMeters, routeState.progressMeters + nextSpeed * dt);
 
           const nextPos = sampleRouteAt(routeState.progressMeters);
@@ -2395,14 +2952,12 @@
           routeState.egoY = nextPos.y;
           routeState.egoHeading = nextPos.heading;
 
-          const steerDeg = Math.max(-48, Math.min(48, (headingErrNear * 180 / Math.PI) * 1.25));
-          const curv = Number((steerDeg * 0.00055).toFixed(6));
-
           if (routeState.progressMeters >= routeState.totalMeters - 1.5) {
             routeState.arrived = true;
             routeState.driving = false;
             stopSimLoop();
             camState.slowingReason = "";
+            addPlannerLog(`Destino ${nodes[routeState.destId].label} alcanzado (0 km/h)`);
             renderFrame({
               vEgo: 0,
               aEgo: 0,
@@ -2415,6 +2970,7 @@
               streetName: nodes[routeState.destId].label,
               nextIntersectionDistM: 99,
               mode: camState.envMode,
+              weather: camState.weather,
               speedLimitKmh,
               turnSignal: "none",
               leadDistance: leadDist,
@@ -2429,9 +2985,9 @@
 
           camState.slowingReason = reason;
           const frame = {
-            vEgo: Number(nextSpeed.toFixed(3)),
-            aEgo: Number(accelCmd.toFixed(3)),
-            steeringAngleDeg: Number(steerDeg.toFixed(2)),
+            vEgo: nextSpeed,
+            aEgo: accelCmd,
+            steeringAngleDeg: steerDeg,
             laneCurvature: curv,
             curveNear: Number(headingErrMid.toFixed(4)),
             curveFar: Number(headingErrFar.toFixed(4)),
@@ -2440,6 +2996,8 @@
             streetName: curSample.streetName,
             nextIntersectionDistM: Number(nextIntersectionDistM.toFixed(1)),
             mode: camState.envMode,
+            weather: camState.weather,
+            stoppingDistM: phys.stoppingDistM,
             speedLimitKmh,
             turnSignal,
             leadDistance: leadDist,
@@ -2451,6 +3009,7 @@
             detections,
             trafficSigns,
           };
+          sessionRecorder.push(frame);
           renderFrame(frame);
           updateRouteSummary();
           maybePostFrameToHub(frame);
@@ -2605,10 +3164,96 @@
         } catch (_) {}
       }
 
+      async function discoverBackendConfig() {
+        try {
+          const res = await fetch(currentBase() + "/api/config", { mode: "cors" });
+          if (res.ok) {
+            backendConfig = await res.json();
+            const tokInput = document.getElementById("ingest-token-input");
+            if (tokInput) {
+              tokInput.placeholder = backendConfig.auth_required
+                ? "INGEST_TOKEN requerido para publicar"
+                : "INGEST_TOKEN (opcional, solo memoria)";
+            }
+          }
+        } catch (_) {}
+      }
+
+      function stopReplay() {
+        if (replayState.timer) {
+          clearInterval(replayState.timer);
+          replayState.timer = null;
+        }
+        replayState.active = false;
+        replayState.playing = false;
+        const bar = document.getElementById("replay-bar");
+        if (bar) bar.classList.remove("active");
+      }
+
+      function applyReplayIndex(idx) {
+        if (!replayState.frames.length) return;
+        const clamped = Math.max(0, Math.min(replayState.frames.length - 1, idx));
+        replayState.index = clamped;
+        const scrubber = document.getElementById("replay-scrubber");
+        const counter = document.getElementById("replay-counter");
+        if (scrubber) {
+          scrubber.max = String(replayState.frames.length - 1);
+          scrubber.value = String(clamped);
+        }
+        if (counter) counter.textContent = `${clamped + 1} / ${replayState.frames.length}`;
+        renderFrame({ ...replayState.frames[clamped], source: "session-replay" });
+      }
+
+      function startReplaySession(frames) {
+        if (!frames || !frames.length) return;
+        stopSimLoop();
+        backendDemoRunning = false;
+        stopReplay();
+        replayState.frames = frames;
+        replayState.active = true;
+        replayState.playing = true;
+        replayState.index = 0;
+        const bar = document.getElementById("replay-bar");
+        const btnToggle = document.getElementById("btn-replay-toggle");
+        if (bar) bar.classList.add("active");
+        if (btnToggle) btnToggle.textContent = "⏸ Pausar";
+        applyReplayIndex(0);
+        replayState.timer = setInterval(() => {
+          if (!replayState.playing) return;
+          if (replayState.index >= replayState.frames.length - 1) {
+            replayState.playing = false;
+            if (btnToggle) btnToggle.textContent = "▶ Reproducir";
+            return;
+          }
+          applyReplayIndex(replayState.index + 1);
+        }, 100);
+        syncPlayButton();
+      }
+
+      function startFallbackPolling() {
+        if (fallbackPollTimer) return;
+        fallbackPollTimer = setInterval(() => {
+          if (!ws || ws.readyState !== WebSocket.OPEN) {
+            loadLatestTelemetry();
+          }
+        }, 3000);
+      }
+
+      function stopFallbackPolling() {
+        if (fallbackPollTimer) {
+          clearInterval(fallbackPollTimer);
+          fallbackPollTimer = null;
+        }
+      }
+
       function connectWs() {
         if (reconnectTimer) {
           clearTimeout(reconnectTimer);
           reconnectTimer = null;
+        }
+        if (pingTimer) {
+          clearInterval(pingTimer);
+          pingTimer = null;
         }
         if (ws) {
           try { ws.onclose = null; ws.close(); } catch (_) {}
@@ -2618,54 +3263,100 @@
         localStorage.setItem("teslangel_hub_url", base);
         updateWsUrls();
 
-        const wsUrl = base.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:") + "/ws/telemetry?role=subscriber";
+        const wsUrl = backendConfig.public_ws_url
+          ? `${backendConfig.public_ws_url.replace(/\/+$/, "")}?role=subscriber`
+          : base.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:") + "/ws/telemetry?role=subscriber";
+
         const dot = document.getElementById("ws-dot");
         const st = document.getElementById("ws-status");
-        st.textContent = "WS: Conectando...";
+        if (!renderWakeStartedAt && base.includes("onrender.com")) {
+          renderWakeStartedAt = Date.now();
+        }
+        const wakeSec = renderWakeStartedAt ? Math.round((Date.now() - renderWakeStartedAt) / 1000) : 0;
+        st.textContent = wakeSec > 3 ? `WS: Despertando Render (${wakeSec}s)...` : "WS: Conectando...";
         dot.className = "dot";
 
         try {
           ws = new WebSocket(wsUrl);
           ws.onopen = () => {
+            reconnectAttempt = 0;
+            renderWakeStartedAt = null;
+            stopFallbackPolling();
             dot.className = "dot ok";
             st.textContent = "WS: Live";
             refreshHealth();
+            ws.send(JSON.stringify({ type: "ping", clientTs: performance.now() }));
+            pingTimer = setInterval(() => {
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: "ping", clientTs: performance.now() }));
+              }
+            }, 5000);
           };
           ws.onmessage = (ev) => {
             try {
               const f = JSON.parse(ev.data);
-              if (f && f.vEgo !== undefined && !routeState.driving) renderFrame(f);
+              if (f && f.type === "pong" && typeof f.clientTs === "number") {
+                wsRttMs = Math.max(1, Math.round(performance.now() - f.clientTs));
+                const dRtt = document.getElementById("d-rtt");
+                if (dRtt) dRtt.textContent = `${wsRttMs} ms`;
+                return;
+              }
+              if (f && f.vEgo !== undefined && !routeState.driving && !replayState.active) renderFrame(f);
             } catch (_) {}
           };
           ws.onclose = () => {
+            if (pingTimer) {
+              clearInterval(pingTimer);
+              pingTimer = null;
+            }
             dot.className = "dot err";
-            st.textContent = "WS: Desconectado";
-            reconnectTimer = setTimeout(connectWs, 3500);
+            const delayMs = Math.min(20000, 1500 * Math.pow(1.6, reconnectAttempt));
+            reconnectAttempt += 1;
+            const wakeElapsed = renderWakeStartedAt ? Math.round((Date.now() - renderWakeStartedAt) / 1000) : 0;
+            st.textContent = base.includes("onrender.com")
+              ? `WS: Render dormido (${wakeElapsed}s · fallback HTTP)`
+              : `WS: Reconectando (${Math.round(delayMs / 1000)}s)...`;
+            startFallbackPolling();
+            reconnectTimer = setTimeout(connectWs, delayMs);
           };
         } catch (_) {
           dot.className = "dot err";
           st.textContent = "WS: Error URL";
+          startFallbackPolling();
         }
       }
 
-      document.getElementById("btn-connect").addEventListener("click", () => {
+      document.getElementById("ingest-token-input").addEventListener("input", (ev) => {
+        ingestTokenMemory = ev.target.value.trim();
+      });
+
+      document.getElementById("btn-connect").addEventListener("click", async () => {
+        reconnectAttempt = 0;
+        renderWakeStartedAt = Date.now();
+        await discoverBackendConfig();
         refreshHealth();
         loadCars();
         loadLatestTelemetry();
         connectWs();
       });
 
-      document.getElementById("btn-use-render").addEventListener("click", () => {
+      document.getElementById("btn-use-render").addEventListener("click", async () => {
         hubInput.value = RENDER_DEFAULT;
         localStorage.setItem("teslangel_hub_url", RENDER_DEFAULT);
+        reconnectAttempt = 0;
+        renderWakeStartedAt = Date.now();
+        await discoverBackendConfig();
         refreshHealth();
         loadCars();
         connectWs();
       });
 
-      document.getElementById("btn-use-origin").addEventListener("click", () => {
+      document.getElementById("btn-use-origin").addEventListener("click", async () => {
         hubInput.value = window.location.origin;
         localStorage.setItem("teslangel_hub_url", window.location.origin);
+        reconnectAttempt = 0;
+        renderWakeStartedAt = null;
+        await discoverBackendConfig();
         refreshHealth();
         loadCars();
         connectWs();
@@ -2681,7 +3372,7 @@
         try {
           const res = await fetch(currentBase() + "/api/clone", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: buildAuthHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({ mode })
           });
           const data = await res.json();
@@ -2694,21 +3385,26 @@
 
       async function stopAllDriving() {
         stopSimLoop();
+        stopReplay();
         backendDemoRunning = false;
         syncPlayButton();
         try {
-          await fetch(currentBase() + "/api/demo/stop", { method: "POST" });
+          await fetch(currentBase() + "/api/demo/stop", {
+            method: "POST",
+            headers: buildAuthHeaders(),
+          });
         } catch (_) {}
       }
 
       async function startBackendDemo() {
         stopSimLoop();
+        stopReplay();
         backendDemoRunning = true;
         syncPlayButton();
         try {
-          await fetch(currentBase() + "/api/demo/start", {
+          const res = await fetch(currentBase() + "/api/demo/start", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: buildAuthHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({
               steps: 140,
               interval_ms: 150,
@@ -2716,6 +3412,12 @@
               mode: camState.envMode,
             })
           });
+          if (!res.ok) {
+            backendDemoRunning = false;
+            syncPlayButton();
+            const err = await res.json().catch(() => ({}));
+            addPlannerLog(err.detail || `Error HTTP ${res.status} en /api/demo/start`);
+          }
         } catch (_) {
           backendDemoRunning = false;
           syncPlayButton();
@@ -2726,7 +3428,7 @@
         try {
           const res = await fetch(currentBase() + "/api/telemetry", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: buildAuthHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify({
               vEgo: Number((camState.vEgo || 12).toFixed(2)),
               aEgo: Number((camState.aEgo || 0.2).toFixed(2)),
@@ -2734,18 +3436,38 @@
               laneCurvature: Number((camState.curvature || 0.001).toFixed(6)),
               engaged: true,
               mode: camState.envMode,
+              weather: camState.weather,
               source: "frontend-post",
               leadDistance: camState.leadDistance,
               detections: camState.detections,
             })
           });
           const data = await res.json();
-          if (data.telemetry && !routeState.driving) renderFrame(data.telemetry);
+          if (res.ok && data.telemetry && !routeState.driving) renderFrame(data.telemetry);
+          else if (!res.ok) addPlannerLog(data.detail || `Error HTTP ${res.status} en /api/telemetry`);
         } catch (_) {}
       }
 
+      function exportSessionJson() {
+        if (sessionRecorder.size() === 0) {
+          addPlannerLog("Graba al menos unos segundos de ruta antes de exportar.");
+          return;
+        }
+        const payload = sessionRecorder.exportPayload();
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `teslangel-session-${Date.now()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        addPlannerLog(`Sesión exportada (${payload.frameCount} frames)`);
+      }
+
       document.getElementById("btn-play-stop").addEventListener("click", () => {
-        if (routeState.driving || backendDemoRunning) {
+        if (routeState.driving || backendDemoRunning || replayState.active) {
           stopAllDriving();
         } else {
           startRouteDriving();
@@ -2754,6 +3476,14 @@
 
       document.getElementById("sel-env-mode").addEventListener("change", (ev) => {
         setEnvMode(ev.target.value);
+      });
+
+      document.getElementById("sel-weather").addEventListener("change", (ev) => {
+        camState.weather = ev.target.value;
+        const wp = getWeatherPreset(camState.weather);
+        addPlannerLog(`Clima cambiado a ${wp.labelEs} (adherencia μ=${wp.mu})`);
+        const dMu = document.getElementById("d-mu");
+        if (dMu) dMu.textContent = `${wp.mu.toFixed(2)} (${wp.labelEs})`;
       });
 
       document.getElementById("sel-signal-event").addEventListener("change", (ev) => {
@@ -2770,17 +3500,56 @@
         if (act === "route") startRouteDriving();
         else if (act === "backend-demo") startBackendDemo();
         else if (act === "stop-all") stopAllDriving();
-        else if (act === "send-frame") sendManualFrame();
+        else if (act === "export-session") exportSessionJson();
+        else if (act === "import-session") document.getElementById("replay-file-input").click();
+        else if (act === "play-recorded") {
+          if (sessionRecorder.size() > 0) startReplaySession([...sessionRecorder.getFrames()]);
+          else addPlannerLog("No hay frames grabados aún en memoria.");
+        } else if (act === "send-frame") sendManualFrame();
         else if (act === "latest") loadLatestTelemetry();
         ev.target.value = "";
       });
 
+      document.getElementById("replay-file-input").addEventListener("change", async (ev) => {
+        const file = ev.target.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const loaded = sessionRecorder.load(parsed);
+          if (loaded.ok) {
+            startReplaySession([...sessionRecorder.getFrames()]);
+            addPlannerLog(`Replay cargado: ${loaded.count} frames`);
+          } else {
+            addPlannerLog(loaded.error || "Archivo de replay inválido");
+          }
+        } catch (_) {
+          addPlannerLog("Error leyendo archivo JSON de replay");
+        }
+        ev.target.value = "";
+      });
+
+      document.getElementById("btn-replay-toggle").addEventListener("click", () => {
+        replayState.playing = !replayState.playing;
+        document.getElementById("btn-replay-toggle").textContent = replayState.playing ? "⏸ Pausar" : "▶ Reproducir";
+      });
+
+      document.getElementById("replay-scrubber").addEventListener("input", (ev) => {
+        replayState.playing = false;
+        document.getElementById("btn-replay-toggle").textContent = "▶ Reproducir";
+        applyReplayIndex(Number(ev.target.value));
+      });
+
+      document.getElementById("btn-replay-exit").addEventListener("click", stopReplay);
+
       syncPlayButton();
       rebuildRoute(true);
-      refreshHealth();
-      loadCars();
-      loadLatestTelemetry();
-      connectWs();
+      discoverBackendConfig().then(() => {
+        refreshHealth();
+        loadCars();
+        loadLatestTelemetry();
+        connectWs();
+      });
       setInterval(refreshHealth, 10000);
     })();
   </script>
