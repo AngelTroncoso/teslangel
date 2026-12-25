@@ -137,7 +137,17 @@
     pre { padding: 10px; overflow-x: auto; margin: 8px 0 0; color: #cbd5e1; }
     .muted { color: var(--muted); font-size: 0.82rem; }
     label.inline-check {
-      display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--muted); cursor: pointer;
+    }
+    .control-toolbar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      padding: 8px 10px; border-radius: 10px; background: #0b111d; border: 1px solid var(--border);
+    }
+    .filter-group {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--muted);
+    }
+    .filter-group select {
+      font-size: 0.8rem; padding: 6px 10px; border-radius: 8px;
     }
   </style>
 </head>
@@ -165,26 +175,47 @@
         </span>
       </h2>
 
-      <div class="btn-row" style="margin-top:0;">
-        <button id="btn-mode-city" class="mode-active" type="button" data-i18n="btn_mode_city">Modo Ciudad (Curvas + Peatones)</button>
-        <button id="btn-mode-highway" type="button" data-i18n="btn_mode_highway">Modo Autopista (110 km/h + Venado)</button>
-        <button id="btn-route-drive" class="success" type="button" data-i18n="btn_route_drive">Conducir Ruta A → B</button>
-        <button id="btn-demo-start" class="primary" type="button" data-i18n="btn_demo_start">Demo Backend (/api/demo/start)</button>
-        <button id="btn-demo-stop" type="button" data-i18n="btn_demo_stop">Detener</button>
-      </div>
+      <div class="control-toolbar">
+        <button id="btn-play-stop" class="success" type="button" style="min-width:112px;">▶ Play</button>
 
-      <div class="btn-row" style="margin-top:8px;">
-        <button id="btn-ev-stop" class="warn" type="button" data-i18n="btn_ev_stop">Señal PARE</button>
-        <button id="btn-ev-yield" type="button" data-i18n="btn_ev_yield">Ceda el Paso</button>
-        <button id="btn-ev-school30" type="button" data-i18n="btn_ev_school30">Zona Escolar 30</button>
-        <button id="btn-ev-ped" class="warn" type="button" data-i18n="btn_ev_ped">Peatón Cruzando</button>
-        <button id="btn-ev-deer" class="warn" type="button" data-i18n="btn_ev_deer">Cruza Venado / Animal</button>
-        <button id="btn-ev-light" type="button" data-i18n="btn_ev_light">Semáforo Rojo</button>
-        <button id="btn-ev-left" type="button" data-i18n="btn_ev_left">Auto Lateral Izq</button>
-        <button id="btn-ev-right" type="button" data-i18n="btn_ev_right">Auto Lateral Der</button>
-        <label class="inline-check">
+        <label class="filter-group">
+          <span data-i18n="lbl_env_filter">Entorno</span>
+          <select id="sel-env-mode" aria-label="Entorno de conducción">
+            <option value="city" data-i18n="opt_city">Ciudad (50 km/h · Curvas)</option>
+            <option value="highway" data-i18n="opt_highway">Autopista (110 km/h · Curvas)</option>
+          </select>
+        </label>
+
+        <label class="filter-group">
+          <span data-i18n="lbl_signal_filter">Señaléticas</span>
+          <select id="sel-signal-event" aria-label="Simular señalética o evento de tránsito">
+            <option value="" data-i18n="opt_signal_prompt">Simular señal o riesgo...</option>
+            <option value="stop" data-i18n="btn_ev_stop">Señal PARE</option>
+            <option value="yield" data-i18n="btn_ev_yield">Ceda el Paso</option>
+            <option value="school30" data-i18n="btn_ev_school30">Zona Escolar 30</option>
+            <option value="pedestrian" data-i18n="btn_ev_ped">Peatón Cruzando</option>
+            <option value="animal" data-i18n="btn_ev_deer">Cruza Venado / Animal</option>
+            <option value="redlight" data-i18n="btn_ev_light">Semáforo Rojo</option>
+            <option value="left" data-i18n="btn_ev_left">Auto Lateral Izq</option>
+            <option value="right" data-i18n="btn_ev_right">Auto Lateral Der</option>
+          </select>
+        </label>
+
+        <label class="filter-group">
+          <span data-i18n="lbl_demo_filter">Acciones</span>
+          <select id="sel-sim-action" aria-label="Acciones de ruta y backend">
+            <option value="" data-i18n="opt_action_prompt">Demo / Backend...</option>
+            <option value="route" data-i18n="btn_route_drive">Conducir Ruta A → B</option>
+            <option value="backend-demo" data-i18n="btn_demo_start">Demo Backend (/api/demo/start)</option>
+            <option value="stop-all" data-i18n="btn_demo_stop">Detener Demo / Ruta</option>
+            <option value="send-frame" data-i18n="btn_send_frame">Enviar Frame (/api/telemetry)</option>
+            <option value="latest" data-i18n="btn_latest">Último Frame</option>
+          </select>
+        </label>
+
+        <label class="inline-check" style="margin-left:auto;">
           <input type="checkbox" id="chk-stream-backend" />
-          <span data-i18n="lbl_stream_hub">Transmitir ruta al Backend (/api/telemetry)</span>
+          <span data-i18n="lbl_stream_hub">Transmitir Backend</span>
         </label>
       </div>
 
@@ -242,7 +273,7 @@
         </aside>
       </div>
 
-      <div class="telemetry-bottom">
+      <div style="margin-top:12px;">
         <div class="metrics">
           <div class="metric"><div class="metric-label">vEgo</div><div class="metric-val" id="t-vego">0.00 m/s</div></div>
           <div class="metric"><div class="metric-label">aEgo</div><div class="metric-val" id="t-aego">0.00 m/s²</div></div>
@@ -250,10 +281,6 @@
           <div class="metric"><div class="metric-label">laneCurvature</div><div class="metric-val" id="t-curv">0.00000</div></div>
           <div class="metric"><div class="metric-label">leadDistance</div><div class="metric-val" id="t-lead">-- m</div></div>
           <div class="metric"><div class="metric-label">source</div><div class="metric-val" id="t-source" style="font-size:0.86rem;">--</div></div>
-        </div>
-        <div class="btn-row" style="margin-top:0;">
-          <button id="btn-send-frame" type="button" data-i18n="btn_send_frame">Enviar Frame (/api/telemetry)</button>
-          <button id="btn-latest" type="button" data-i18n="btn_latest">Último Frame</button>
         </div>
       </div>
     </section>
@@ -360,11 +387,16 @@
           btn_cars: "Consultar /api/cars",
           cars_placeholder: "Pulsa \"Consultar /api/cars\" para listar marcas y modelos de opendbc.",
           telemetry_title: "Cámara Frontal OpenPilot, Entorno & Navegación A → B",
-          btn_mode_city: "Modo Ciudad (Curvas + Peatones)",
-          btn_mode_highway: "Modo Autopista (110 km/h + Venado)",
+          lbl_env_filter: "Entorno",
+          opt_city: "Ciudad (50 km/h · Curvas)",
+          opt_highway: "Autopista (110 km/h · Curvas)",
+          lbl_signal_filter: "Señaléticas",
+          opt_signal_prompt: "Simular señal o riesgo...",
+          lbl_demo_filter: "Acciones",
+          opt_action_prompt: "Demo / Backend...",
           btn_route_drive: "Conducir Ruta A → B",
           btn_demo_start: "Demo Backend (/api/demo/start)",
-          btn_demo_stop: "Detener",
+          btn_demo_stop: "Detener Demo / Ruta",
           btn_ev_stop: "Señal PARE",
           btn_ev_yield: "Ceda el Paso",
           btn_ev_school30: "Zona Escolar 30",
@@ -373,11 +405,11 @@
           btn_ev_light: "Semáforo Rojo",
           btn_ev_left: "Auto Lateral Izq",
           btn_ev_right: "Auto Lateral Der",
-          lbl_stream_hub: "Transmitir ruta al Backend (/api/telemetry)",
+          lbl_stream_hub: "Transmitir Backend",
           map_title: "Mapa de Ruta (Origen A → Destino B)",
-          btn_preset_city: "Ruta Multi-Cuadra",
-          btn_preset_hwy: "Autopista Curva",
-          btn_preset_random: "Ruta Aleatoria",
+          btn_preset_city: "Multi-Cuadra",
+          btn_preset_hwy: "Autopista",
+          btn_preset_random: "Aleatoria",
           btn_send_frame: "Enviar Frame (/api/telemetry)",
           btn_latest: "Último Frame",
           launchers_title: "Lanzadores Cloud & Puente MuJoCo"
@@ -397,11 +429,16 @@
           btn_cars: "Scan /api/cars",
           cars_placeholder: "Click \"Scan /api/cars\" to list supported opendbc brands and models.",
           telemetry_title: "OpenPilot Front Camera, Environment & A → B Navigation",
-          btn_mode_city: "City Mode (Turns + Pedestrians)",
-          btn_mode_highway: "Highway Mode (110 km/h + Deer)",
+          lbl_env_filter: "Env",
+          opt_city: "City (50 km/h · Curves)",
+          opt_highway: "Highway (110 km/h · Curves)",
+          lbl_signal_filter: "Signals",
+          opt_signal_prompt: "Simulate sign or hazard...",
+          lbl_demo_filter: "Actions",
+          opt_action_prompt: "Demo / Backend...",
           btn_route_drive: "Drive Route A → B",
           btn_demo_start: "Backend Demo (/api/demo/start)",
-          btn_demo_stop: "Stop",
+          btn_demo_stop: "Stop Demo / Route",
           btn_ev_stop: "STOP Sign",
           btn_ev_yield: "Yield Sign",
           btn_ev_school30: "School Zone 30",
@@ -410,11 +447,11 @@
           btn_ev_light: "Red Traffic Light",
           btn_ev_left: "Side Car Left",
           btn_ev_right: "Side Car Right",
-          lbl_stream_hub: "Stream route to Backend (/api/telemetry)",
+          lbl_stream_hub: "Stream Backend",
           map_title: "Route Map (Origin A → Destination B)",
-          btn_preset_city: "Multi-Block City",
-          btn_preset_hwy: "Curvy Highway",
-          btn_preset_random: "Random Route",
+          btn_preset_city: "Multi-Block",
+          btn_preset_hwy: "Highway",
+          btn_preset_random: "Random",
           btn_send_frame: "Send Frame (/api/telemetry)",
           btn_latest: "Latest Frame",
           launchers_title: "Cloud Launchers & MuJoCo Bridge"
@@ -847,12 +884,23 @@
         }
       }
 
+      let backendDemoRunning = false;
+
+      function syncPlayButton() {
+        const btn = document.getElementById("btn-play-stop");
+        if (!btn) return;
+        const active = routeState.driving || backendDemoRunning;
+        btn.textContent = active ? (lang === "en" ? "⏹ Stop" : "⏹ Detener") : "▶ Play";
+        btn.className = active ? "warn" : "success";
+      }
+
       function applyLang() {
         const dict = i18n[lang];
         document.querySelectorAll("[data-i18n]").forEach((el) => {
           const key = el.getAttribute("data-i18n");
           if (dict[key]) el.textContent = dict[key];
         });
+        syncPlayButton();
       }
 
       document.getElementById("lang-toggle").addEventListener("click", () => {
@@ -875,8 +923,8 @@
 
       function setEnvMode(mode) {
         camState.envMode = mode;
-        document.getElementById("btn-mode-city").classList.toggle("mode-active", mode === "city");
-        document.getElementById("btn-mode-highway").classList.toggle("mode-active", mode === "highway");
+        const selEnv = document.getElementById("sel-env-mode");
+        if (selEnv) selEnv.value = mode;
         document.getElementById("env-badge").textContent =
           mode === "city" ? "ENTORNO: CIUDAD (50 km/h)" : "ENTORNO: AUTOPISTA (110 km/h)";
         if (!routeState.driving) {
@@ -2105,6 +2153,7 @@
           simTimer = null;
         }
         routeState.driving = false;
+        syncPlayButton();
       }
 
       async function maybePostFrameToHub(frame) {
@@ -2125,10 +2174,12 @@
 
       function startRouteDriving() {
         stopSimLoop();
+        backendDemoRunning = false;
         if (routeState.arrived || routeState.progressMeters >= routeState.totalMeters - 2) {
           rebuildRoute(true);
         }
         routeState.driving = true;
+        syncPlayButton();
         dynamicEncounter = null;
         const dt = 0.1;
 
@@ -2641,62 +2692,90 @@
         }
       });
 
-      document.getElementById("btn-mode-city").addEventListener("click", () => setEnvMode("city"));
-      document.getElementById("btn-mode-highway").addEventListener("click", () => setEnvMode("highway"));
-      document.getElementById("btn-route-drive").addEventListener("click", startRouteDriving);
-
-      document.getElementById("btn-ev-stop").addEventListener("click", () => triggerSensorEvent("stop"));
-      document.getElementById("btn-ev-yield").addEventListener("click", () => triggerSensorEvent("yield"));
-      document.getElementById("btn-ev-school30").addEventListener("click", () => triggerSensorEvent("school30"));
-      document.getElementById("btn-ev-ped").addEventListener("click", () => triggerSensorEvent("pedestrian"));
-      document.getElementById("btn-ev-deer").addEventListener("click", () => triggerSensorEvent("animal"));
-      document.getElementById("btn-ev-light").addEventListener("click", () => triggerSensorEvent("redlight"));
-      document.getElementById("btn-ev-left").addEventListener("click", () => triggerSensorEvent("left"));
-      document.getElementById("btn-ev-right").addEventListener("click", () => triggerSensorEvent("right"));
-
-      document.getElementById("btn-demo-start").addEventListener("click", async () => {
+      async function stopAllDriving() {
         stopSimLoop();
-        await fetch(currentBase() + "/api/demo/start", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            steps: 140,
-            interval_ms: 150,
-            source: `backend-${camState.envMode}`,
-            mode: camState.envMode,
-          })
-        });
-      });
-
-      document.getElementById("btn-demo-stop").addEventListener("click", async () => {
-        stopSimLoop();
+        backendDemoRunning = false;
+        syncPlayButton();
         try {
           await fetch(currentBase() + "/api/demo/stop", { method: "POST" });
         } catch (_) {}
+      }
+
+      async function startBackendDemo() {
+        stopSimLoop();
+        backendDemoRunning = true;
+        syncPlayButton();
+        try {
+          await fetch(currentBase() + "/api/demo/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              steps: 140,
+              interval_ms: 150,
+              source: `backend-${camState.envMode}`,
+              mode: camState.envMode,
+            })
+          });
+        } catch (_) {
+          backendDemoRunning = false;
+          syncPlayButton();
+        }
+      }
+
+      async function sendManualFrame() {
+        try {
+          const res = await fetch(currentBase() + "/api/telemetry", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              vEgo: Number((camState.vEgo || 12).toFixed(2)),
+              aEgo: Number((camState.aEgo || 0.2).toFixed(2)),
+              steeringAngleDeg: Number((camState.steerDeg || 5).toFixed(2)),
+              laneCurvature: Number((camState.curvature || 0.001).toFixed(6)),
+              engaged: true,
+              mode: camState.envMode,
+              source: "frontend-post",
+              leadDistance: camState.leadDistance,
+              detections: camState.detections,
+            })
+          });
+          const data = await res.json();
+          if (data.telemetry && !routeState.driving) renderFrame(data.telemetry);
+        } catch (_) {}
+      }
+
+      document.getElementById("btn-play-stop").addEventListener("click", () => {
+        if (routeState.driving || backendDemoRunning) {
+          stopAllDriving();
+        } else {
+          startRouteDriving();
+        }
       });
 
-      document.getElementById("btn-send-frame").addEventListener("click", async () => {
-        const res = await fetch(currentBase() + "/api/telemetry", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            vEgo: Number((camState.vEgo || 12).toFixed(2)),
-            aEgo: Number((camState.aEgo || 0.2).toFixed(2)),
-            steeringAngleDeg: Number((camState.steerDeg || 5).toFixed(2)),
-            laneCurvature: Number((camState.curvature || 0.001).toFixed(6)),
-            engaged: true,
-            mode: camState.envMode,
-            source: "frontend-post",
-            leadDistance: camState.leadDistance,
-            detections: camState.detections,
-          })
-        });
-        const data = await res.json();
-        if (data.telemetry && !routeState.driving) renderFrame(data.telemetry);
+      document.getElementById("sel-env-mode").addEventListener("change", (ev) => {
+        setEnvMode(ev.target.value);
       });
 
-      document.getElementById("btn-latest").addEventListener("click", loadLatestTelemetry);
+      document.getElementById("sel-signal-event").addEventListener("change", (ev) => {
+        const val = ev.target.value;
+        if (val) {
+          triggerSensorEvent(val);
+          ev.target.value = "";
+        }
+      });
 
+      document.getElementById("sel-sim-action").addEventListener("change", (ev) => {
+        const act = ev.target.value;
+        if (!act) return;
+        if (act === "route") startRouteDriving();
+        else if (act === "backend-demo") startBackendDemo();
+        else if (act === "stop-all") stopAllDriving();
+        else if (act === "send-frame") sendManualFrame();
+        else if (act === "latest") loadLatestTelemetry();
+        ev.target.value = "";
+      });
+
+      syncPlayButton();
       rebuildRoute(true);
       refreshHealth();
       loadCars();
