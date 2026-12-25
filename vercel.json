@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "docs",
+  "cleanUrls": true,
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://teslangel-openpilot-hub.onrender.com/api/:path*"
+    },
+    {
+      "source": "/health",
+      "destination": "https://teslangel-openpilot-hub.onrender.com/health"
+    }
+  ]
+}

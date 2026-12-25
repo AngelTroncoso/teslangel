@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Teslangel — Multi-Cloud OpenPilot Portal</title>
+  <title>Teslangel — OpenPilot Cloud Hub (Vercel + Render)</title>
+  <meta name="description" content="Dynamic OpenPilot cloning, opendbc catalog, realistic front camera HUD with city/highway modes and A-to-B route map, and WebSocket telemetry bridge." />
+  <meta property="og:title" content="Teslangel — OpenPilot Cloud Hub" />
+  <meta property="og:description" content="Front camera HUD, city/highway perception, A-to-B route navigation, and WebSocket telemetry bridge." />
   <style>
     :root {
       --bg: #070b14;
@@ -27,19 +30,19 @@
       font-family: var(--sans);
       line-height: 1.5;
     }
-    .wrap { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 16px 48px; }
     header {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+      gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 18px;
     }
-    h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
-    .sub { color: var(--muted); margin: 4px 0 0; font-size: 0.92rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    h1 { margin: 0; font-size: 1.45rem; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); margin: 4px 0 0; font-size: 0.9rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 16px; }
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
       box-shadow: 0 8px 24px rgba(0,0,0,0.28);
     }
-    .card h2 { margin: 0 0 12px; font-size: 1.04rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .card h2 { margin: 0 0 12px; font-size: 1.04rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
     .pill {
       display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
       font-size: 0.76rem; font-weight: 700; border: 1px solid var(--border); background: var(--card-alt);
@@ -47,133 +50,840 @@
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
     .dot.ok { background: var(--green); }
     .dot.err { background: var(--red); }
-    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    a.btn, button {
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+    a.btn, button, select {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      text-decoration: none; font-family: inherit; font-size: 0.86rem; font-weight: 600;
-      padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+      text-decoration: none; font-family: inherit; font-size: 0.84rem; font-weight: 600;
+      padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border);
       background: var(--card-alt); color: var(--text); cursor: pointer;
     }
-    a.btn:hover, button:hover { border-color: var(--accent); background: #1e3152; }
+    a.btn:hover, button:hover:not(:disabled) { border-color: var(--accent); background: #1e3152; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
     a.btn.primary, button.primary { background: #0284c7; border-color: var(--accent); color: #fff; }
+    a.btn.primary:hover, button.primary:hover:not(:disabled) { background: #0369a1; }
     a.btn.success, button.success { background: #15803d; border-color: var(--green); color: #fff; }
-    input {
+    button.warn { background: #b45309; border-color: var(--amber); color: #fff; }
+    button.mode-active { background: #0369a1; border-color: #38bdf8; color: #fff; box-shadow: 0 0 0 1px rgba(56,189,248,0.45); }
+    input[type="url"], input[type="search"] {
       font-family: inherit; font-size: 0.88rem; padding: 8px 10px; border-radius: 8px;
       border: 1px solid var(--border); background: #0b111d; color: var(--text);
     }
-    .telemetry-layout { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; margin-top: 12px; }
-    @media (max-width: 820px) { .telemetry-layout { grid-template-columns: 1fr; } }
-    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-    @media (max-width: 640px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .metric { background: var(--card-alt); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
-    .metric-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
-    .metric-val { font-size: 1.15rem; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
-    .viz-box {
-      background: var(--card-alt); border: 1px solid var(--border); border-radius: 10px;
-      padding: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    .kv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .telemetry-top { display: grid; grid-template-columns: 1.58fr 1fr; gap: 14px; margin-top: 12px; align-items: stretch; }
+    @media (max-width: 980px) { .telemetry-top { grid-template-columns: 1fr; } }
+    .telemetry-bottom {
+      display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; margin-top: 12px;
     }
+    @media (max-width: 980px) { .telemetry-bottom { grid-template-columns: 1fr; } }
+    .cam-wrap {
+      position: relative; background: #030712; border: 1px solid var(--border);
+      border-radius: 10px; overflow: hidden; display: flex; flex-direction: column;
+    }
+    #front-cam {
+      display: block; width: 100%; aspect-ratio: 16 / 9; height: auto;
+      background: #030712;
+    }
+    .sensor-bar {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      padding: 7px 10px; background: #0b111d; border-top: 1px solid var(--border); font-size: 0.78rem;
+    }
+    .cockpit-box {
+      background: var(--card-alt); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 7px;
+      height: 100%;
+    }
+    .metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 1100px) { .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .metric { background: var(--card-alt); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+    .metric-label { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .metric-val { font-size: 1rem; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+    .viz-box {
+      background: #0b111d; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .steer-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; flex: 1; }
+    .steer-kpi { background: var(--card-alt); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+    .map-card {
+      display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 0;
+    }
+    #route-map {
+      display: block; width: 100%; aspect-ratio: 520 / 250; height: auto;
+      border-radius: 8px; border: 1px solid var(--border); background: #070d19; cursor: crosshair;
+    }
+    .compact-btns { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 0; }
+    .compact-btns button { font-size: 0.75rem; padding: 5px 8px; }
     .node-row {
       display: flex; justify-content: space-between; align-items: center; gap: 8px;
       padding: 8px 10px; border-radius: 8px; background: #0b111d; border: 1px solid var(--border);
-      margin-bottom: 8px; font-size: 0.85rem;
+      margin-bottom: 8px; font-size: 0.84rem;
     }
-    code { font-family: var(--mono); font-size: 0.8rem; background: #0b111d; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border); }
-    .muted { color: var(--muted); font-size: 0.85rem; }
+    .status-banner {
+      margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+      background: #0b111d; border: 1px solid var(--border); font-size: 0.84rem;
+    }
+    .cars-list {
+      margin-top: 10px; max-height: 200px; overflow-y: auto;
+      border: 1px solid var(--border); border-radius: 8px;
+      background: #0b111d; padding: 10px; font-size: 0.84rem;
+    }
+    .brand-group { margin-bottom: 8px; }
+    .brand-title { color: var(--accent); font-weight: 700; text-transform: uppercase; font-size: 0.78rem; }
+    code, pre {
+      font-family: var(--mono); font-size: 0.8rem; background: #0b111d;
+      border-radius: 6px; border: 1px solid var(--border);
+    }
+    code { padding: 2px 6px; }
+    pre { padding: 10px; overflow-x: auto; margin: 8px 0 0; color: #cbd5e1; }
+    .muted { color: var(--muted); font-size: 0.82rem; }
+    label.inline-check {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); cursor: pointer;
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
       <div>
-        <h1>Teslangel — OpenPilot Multi-Cloud Portal</h1>
-        <p class="sub">Arquitectura 100% gratuita: Hugging Face Space + GitHub Pages + GHCR + Render/Koyeb Free + Colab T4 + Kaggle GPU + MuJoCo</p>
+        <h1 data-i18n="title">Teslangel — OpenPilot Cloud Hub</h1>
+        <p class="sub" data-i18n="subtitle">Cámara frontal realista + Ciudad/Autopista + Mapa Origen→Destino · Vercel + Render</p>
       </div>
       <div class="btn-row" style="margin-top:0;">
-        <span class="pill"><span class="dot" id="ws-dot"></span><span id="ws-status">WS: Desconectado</span></span>
+        <span class="pill"><span class="dot" id="ws-dot"></span><span id="ws-status">WS: Conectando...</span></span>
+        <button id="lang-toggle" type="button">EN / ES</button>
         <a class="btn primary" href="https://github.com/AngelTroncoso/teslangel" target="_blank" rel="noopener">Repo GitHub</a>
       </div>
     </header>
 
-    <div class="grid">
-      <section class="card">
-        <h2>Lanzadores Cloud Gratuitos <span class="pill">$0 / mes</span></h2>
-        <p class="muted">Ejecuta OpenPilot + MetaDrive en GPUs gratuitas o despliega el backend FastAPI/WebSocket sin tarjeta:</p>
-        <div class="btn-row">
-          <a class="btn primary" href="https://colab.research.google.com/github/AngelTroncoso/teslangel/blob/main/notebooks/openpilot_colab_gpu.ipynb" target="_blank" rel="noopener">Google Colab (GPU T4)</a>
-          <a class="btn primary" href="https://www.kaggle.com/code/angeltroncoso/teslangel-openpilot-metadrive-gpu" target="_blank" rel="noopener">Kaggle Notebook (GPU)</a>
-          <a class="btn" href="https://huggingface.co/spaces/AngelGabrielTroncoso/teslangel-openpilot" target="_blank" rel="noopener">HF Space Portal</a>
-          <a class="btn" href="https://render.com/deploy?repo=https://github.com/AngelTroncoso/teslangel" target="_blank" rel="noopener">1-Click Render Free</a>
-          <a class="btn" href="https://app.koyeb.com/deploy?type=docker&amp;image=ghcr.io/angeltroncoso/teslangel-openpilot:latest&amp;name=teslangel-openpilot&amp;ports=7860;http;/&amp;env%5BAUTO_CLONE_ON_START%5D=0&amp;env%5BALLOW_RUNTIME_CLONE%5D=0" target="_blank" rel="noopener">1-Click Koyeb Free</a>
-          <a class="btn" href="https://github.com/codespaces/new?repo=AngelTroncoso/teslangel" target="_blank" rel="noopener">GitHub Codespaces</a>
-        </div>
-        <p class="muted" style="margin-top:12px;">
-          Imagen pública Docker: <code>ghcr.io/angeltroncoso/teslangel-openpilot:latest</code> · Notebook Kaggle: <code>openpilot_kaggle_gpu.ipynb</code>.
-        </p>
-      </section>
+    <section class="card" style="margin-bottom:16px;">
+      <h2>
+        <span data-i18n="telemetry_title">Cámara Frontal OpenPilot, Entorno &amp; Navegación A → B</span>
+        <span style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <span class="pill" id="env-badge">ENTORNO: CIUDAD (50 km/h)</span>
+          <span class="pill" id="sensor-alert-pill">SENSORES: LISTO</span>
+          <span class="pill" id="engaged-pill">DISENGAGED</span>
+        </span>
+      </h2>
 
-      <section class="card">
-        <h2>Backend WebSocket / FastAPI Activo <span class="pill" id="active-health">Modo Local Listo</span></h2>
-        <div class="btn-row" style="margin-top:0; margin-bottom:10px;">
-          <input id="hub-url" type="url" style="flex:1; min-width:210px;" value="https://teslangel-openpilot-hub.onrender.com" aria-label="Backend Hub URL" />
-          <button id="btn-connect" class="primary" type="button">Conectar</button>
-        </div>
-        <div id="nodes-list"></div>
-        <div class="muted">Pega aquí la URL de Render Free, Koyeb Free o un túnel gratuito <code>https://*.trycloudflare.com</code> iniciado en Colab/Kaggle.</div>
-      </section>
-    </div>
-
-    <section class="card">
-      <h2>Telemetría en Tiempo Real <span class="pill" id="engaged-pill">DISENGAGED</span></h2>
       <div class="btn-row" style="margin-top:0;">
-        <button id="btn-local-demo" class="success" type="button">Demo Local (Sin Backend)</button>
-        <button id="btn-demo-start" class="primary" type="button">Demo Remoto (/api/demo/start)</button>
-        <button id="btn-demo-stop" type="button">Detener Demo</button>
-        <button id="btn-cars" type="button">Consultar opendbc (/api/cars)</button>
-        <span class="muted" id="cars-summary"></span>
+        <button id="btn-mode-city" class="mode-active" type="button" data-i18n="btn_mode_city">Modo Ciudad (Curvas + Peatones)</button>
+        <button id="btn-mode-highway" type="button" data-i18n="btn_mode_highway">Modo Autopista (110 km/h + Venado)</button>
+        <button id="btn-route-drive" class="success" type="button" data-i18n="btn_route_drive">Conducir Ruta A → B</button>
+        <button id="btn-demo-start" class="primary" type="button" data-i18n="btn_demo_start">Demo Backend (/api/demo/start)</button>
+        <button id="btn-demo-stop" type="button" data-i18n="btn_demo_stop">Detener</button>
       </div>
-      <div class="telemetry-layout">
+
+      <div class="btn-row" style="margin-top:8px;">
+        <button id="btn-ev-stop" class="warn" type="button" data-i18n="btn_ev_stop">Señal PARE</button>
+        <button id="btn-ev-yield" type="button" data-i18n="btn_ev_yield">Ceda el Paso</button>
+        <button id="btn-ev-school30" type="button" data-i18n="btn_ev_school30">Zona Escolar 30</button>
+        <button id="btn-ev-ped" class="warn" type="button" data-i18n="btn_ev_ped">Peatón Cruzando</button>
+        <button id="btn-ev-deer" class="warn" type="button" data-i18n="btn_ev_deer">Cruza Venado / Animal</button>
+        <button id="btn-ev-light" type="button" data-i18n="btn_ev_light">Semáforo Rojo</button>
+        <button id="btn-ev-left" type="button" data-i18n="btn_ev_left">Auto Lateral Izq</button>
+        <button id="btn-ev-right" type="button" data-i18n="btn_ev_right">Auto Lateral Der</button>
+        <label class="inline-check">
+          <input type="checkbox" id="chk-stream-backend" />
+          <span data-i18n="lbl_stream_hub">Transmitir ruta al Backend (/api/telemetry)</span>
+        </label>
+      </div>
+
+      <div class="telemetry-top">
+        <div class="cam-wrap">
+          <canvas id="front-cam" width="960" height="540" aria-label="Cámara frontal del vehículo con HUD de sensores OpenPilot"></canvas>
+          <div class="sensor-bar">
+            <span id="cam-status-text">Cámara frontal 60 FPS continua · Detección de vehículos, curvas, peatones y señaléticas</span>
+            <span class="muted" id="cam-objects-summary">Lead: -- m · Laterales: 0 · Riesgos: 0</span>
+          </div>
+        </div>
+
+        <aside class="cockpit-box" aria-label="Manubrio y pista en tiempo real">
+          <div class="viz-box">
+            <svg width="66" height="66" viewBox="0 0 120 120" aria-label="Manubrio en tiempo real" style="flex-shrink:0;">
+              <circle cx="60" cy="60" r="50" fill="none" stroke="#334155" stroke-width="8" />
+              <g id="steer-wheel" transform="rotate(0 60 60)">
+                <circle cx="60" cy="60" r="44" fill="none" stroke="#38bdf8" stroke-width="4" />
+                <line x1="16" y1="60" x2="104" y2="60" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" />
+                <line x1="60" y1="60" x2="60" y2="104" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" />
+                <circle cx="60" cy="18" r="5" fill="#22c55e" />
+              </g>
+            </svg>
+            <div class="steer-kpis">
+              <div class="steer-kpi">
+                <div class="metric-label">Manubrio</div>
+                <div class="metric-val" id="hud-steer-val" style="font-size:0.95rem;">0.0°</div>
+              </div>
+              <div class="steer-kpi">
+                <div class="metric-label">Velocidad</div>
+                <div class="metric-val" id="hud-speed-val" style="font-size:0.95rem;">0 km/h</div>
+              </div>
+              <div style="grid-column: span 2;">
+                <svg width="100%" height="24" viewBox="0 0 300 64" preserveAspectRatio="none" aria-label="Gráfica de velocidad">
+                  <polyline id="spark-line" fill="none" stroke="#38bdf8" stroke-width="3" points="0,32 300,32" />
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="map-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+              <strong style="font-size:0.84rem;" data-i18n="map_title">Pista / Mapa (Origen A → Destino B)</strong>
+              <span class="pill" id="route-status-pill" style="font-size:0.72rem; padding:2px 8px;">Listo para ruta</span>
+            </div>
+            <canvas id="route-map" width="520" height="250" aria-label="Mapa interactivo de navegación origen y destino"></canvas>
+            <div class="muted" id="route-summary" style="font-size:0.75rem; line-height:1.25;">Haz clic en el mapa para fijar Destino B (o cambia Origen A).</div>
+            <div class="compact-btns">
+              <button id="btn-pick-mode" type="button">Clic: Destino B</button>
+              <button id="btn-preset-city" type="button" data-i18n="btn_preset_city">Multi-Cuadra</button>
+              <button id="btn-preset-hwy" type="button" data-i18n="btn_preset_hwy">Autopista</button>
+              <button id="btn-preset-random" type="button" data-i18n="btn_preset_random">Aleatoria</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="telemetry-bottom">
         <div class="metrics">
           <div class="metric"><div class="metric-label">vEgo</div><div class="metric-val" id="t-vego">0.00 m/s</div></div>
           <div class="metric"><div class="metric-label">aEgo</div><div class="metric-val" id="t-aego">0.00 m/s²</div></div>
           <div class="metric"><div class="metric-label">steeringAngleDeg</div><div class="metric-val" id="t-steer">0.00°</div></div>
           <div class="metric"><div class="metric-label">laneCurvature</div><div class="metric-val" id="t-curv">0.00000</div></div>
-          <div class="metric"><div class="metric-label">engaged</div><div class="metric-val" id="t-engaged">false</div></div>
-          <div class="metric"><div class="metric-label">source</div><div class="metric-val" id="t-source" style="font-size:0.92rem;">--</div></div>
+          <div class="metric"><div class="metric-label">leadDistance</div><div class="metric-val" id="t-lead">-- m</div></div>
+          <div class="metric"><div class="metric-label">source</div><div class="metric-val" id="t-source" style="font-size:0.86rem;">--</div></div>
         </div>
-        <div class="viz-box">
-          <svg width="120" height="120" viewBox="0 0 120 120" aria-label="Indicador de dirección">
-            <circle cx="60" cy="60" r="50" fill="none" stroke="#334155" stroke-width="8" />
-            <g id="steer-wheel" transform="rotate(0 60 60)">
-              <circle cx="60" cy="60" r="44" fill="none" stroke="#38bdf8" stroke-width="4" />
-              <line x1="16" y1="60" x2="104" y2="60" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" />
-              <line x1="60" y1="60" x2="60" y2="104" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" />
-              <circle cx="60" cy="18" r="4" fill="#22c55e" />
-            </g>
-          </svg>
-          <svg width="100%" height="64" viewBox="0 0 300 64" preserveAspectRatio="none" aria-label="Gráfica de velocidad">
-            <polyline id="spark-line" fill="none" stroke="#38bdf8" stroke-width="2.5" points="0,32 300,32" />
-          </svg>
+        <div class="btn-row" style="margin-top:0;">
+          <button id="btn-send-frame" type="button" data-i18n="btn_send_frame">Enviar Frame (/api/telemetry)</button>
+          <button id="btn-latest" type="button" data-i18n="btn_latest">Último Frame</button>
         </div>
       </div>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <h2>
+          <span data-i18n="backend_title">Backend Render / WebSocket</span>
+          <span class="pill" id="active-health">Verificando...</span>
+        </h2>
+        <div class="btn-row" style="margin-top:0; margin-bottom:10px;">
+          <input id="hub-url" type="url" style="flex:1; min-width:210px;" value="" aria-label="Backend Hub URL" />
+          <button id="btn-connect" class="primary" type="button" data-i18n="btn_connect">Conectar</button>
+        </div>
+        <div class="btn-row" style="margin-top:0; margin-bottom:10px;">
+          <button id="btn-use-render" type="button">Render URL</button>
+          <button id="btn-use-origin" type="button" data-i18n="btn_same_origin">Este servidor</button>
+        </div>
+        <div id="nodes-list"></div>
+        <div class="kv-grid" style="margin-top:8px;">
+          <div class="metric"><div class="metric-label" data-i18n="lbl_runtime">Entorno / OS</div><div class="metric-val" id="m-os">--</div></div>
+          <div class="metric"><div class="metric-label" data-i18n="lbl_resources">Disco / RAM</div><div class="metric-val" id="m-disk-ram">--</div></div>
+          <div class="metric"><div class="metric-label" data-i18n="lbl_gpu">GPU</div><div class="metric-val" id="m-gpu">--</div></div>
+          <div class="metric"><div class="metric-label" data-i18n="lbl_ws_clients">Clientes WS</div><div class="metric-val" id="m-ws-clients">0</div></div>
+        </div>
+        <div class="status-banner">
+          <div><strong>Publish WS:</strong> <code id="ws-pub-url">--</code></div>
+          <div style="margin-top:4px;"><strong>Subscribe WS:</strong> <code id="ws-sub-url">--</code></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>
+          <span data-i18n="clone_title">OpenPilot &amp; Vehículos opendbc</span>
+          <span class="pill" id="op-pill">--</span>
+        </h2>
+        <div class="muted" id="op-dir-text">OPENPILOT_DIR: --</div>
+        <div class="btn-row">
+          <select id="clone-mode" aria-label="Clone mode">
+            <option value="light">light (~150-300 MB)</option>
+            <option value="sim">sim (submodules filtered)</option>
+          </select>
+          <button id="btn-clone" class="primary" type="button" data-i18n="btn_clone">Clonar OpenPilot</button>
+          <button id="btn-cars" type="button" data-i18n="btn_cars">Consultar /api/cars</button>
+        </div>
+        <div class="status-banner" id="clone-status-msg">
+          Listo. El endpoint <code>/api/clone</code> requiere <code>ALLOW_RUNTIME_CLONE=1</code> en Render.
+        </div>
+        <div class="btn-row">
+          <input id="car-search" type="search" placeholder="Filtrar marca o modelo (ej. tesla, corolla)..." style="flex:1; min-width:180px;" />
+          <span class="muted" id="cars-summary"></span>
+        </div>
+        <div class="cars-list" id="cars-container">
+          <span class="muted" data-i18n="cars_placeholder">Pulsa "Consultar /api/cars" para listar marcas y modelos de opendbc.</span>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2><span data-i18n="launchers_title">Lanzadores Cloud &amp; Puente MuJoCo</span> <span class="pill">$0 / mes</span></h2>
+      <div class="btn-row" style="margin-top:0;">
+        <a class="btn primary" href="https://colab.research.google.com/github/AngelTroncoso/teslangel/blob/main/notebooks/openpilot_colab_gpu.ipynb" target="_blank" rel="noopener">Google Colab (GPU T4)</a>
+        <a class="btn primary" href="https://www.kaggle.com/code/angeltroncoso/teslangel-openpilot-metadrive-gpu" target="_blank" rel="noopener">Kaggle Notebook (GPU)</a>
+        <a class="btn" href="https://render.com/deploy?repo=https://github.com/AngelTroncoso/teslangel" target="_blank" rel="noopener">1-Click Render Free</a>
+        <a class="btn" href="https://huggingface.co/spaces/AngelGabrielTroncoso/teslangel-openpilot" target="_blank" rel="noopener">HF Space Portal</a>
+      </div>
+      <pre id="mujoco-cmd">python -m robotics_bridge.openpilot_telemetry_adapter --ws wss://teslangel-openpilot-hub.onrender.com/ws/telemetry?role=subscriber --udp 127.0.0.1:9877</pre>
     </section>
   </div>
 
   <script>
     (function () {
-      const DEFAULT_NODES = [
-        { name: "Render Free Backend (FastAPI + WS)", url: "https://teslangel-openpilot-hub.onrender.com" }
-      ];
+      const RENDER_DEFAULT = "https://teslangel-openpilot-hub.onrender.com";
+      const host = window.location.hostname || "";
+      const isStaticHost =
+        host.endsWith(".vercel.app") ||
+        host.endsWith(".github.io") ||
+        host.endsWith(".static.hf.space") ||
+        window.location.protocol === "file:";
+
+      const defaultBase = isStaticHost ? RENDER_DEFAULT : window.location.origin;
+
       const hubInput = document.getElementById("hub-url");
       const saved = localStorage.getItem("teslangel_hub_url");
-      if (saved && !saved.includes("hf.space")) hubInput.value = saved;
+      if (saved && !saved.includes("hf.space")) {
+        hubInput.value = saved;
+      } else {
+        hubInput.value = defaultBase;
+      }
 
+      const i18n = {
+        es: {
+          title: "Teslangel — OpenPilot Cloud Hub",
+          subtitle: "Cámara frontal realista + Ciudad/Autopista + Mapa Origen→Destino · Vercel + Render",
+          backend_title: "Backend Render / WebSocket",
+          btn_connect: "Conectar",
+          btn_same_origin: "Este servidor",
+          lbl_runtime: "Entorno / OS",
+          lbl_resources: "Disco / RAM",
+          lbl_gpu: "GPU",
+          lbl_ws_clients: "Clientes WS",
+          clone_title: "OpenPilot & Vehículos opendbc",
+          btn_clone: "Clonar OpenPilot",
+          btn_cars: "Consultar /api/cars",
+          cars_placeholder: "Pulsa \"Consultar /api/cars\" para listar marcas y modelos de opendbc.",
+          telemetry_title: "Cámara Frontal OpenPilot, Entorno & Navegación A → B",
+          btn_mode_city: "Modo Ciudad (Curvas + Peatones)",
+          btn_mode_highway: "Modo Autopista (110 km/h + Venado)",
+          btn_route_drive: "Conducir Ruta A → B",
+          btn_demo_start: "Demo Backend (/api/demo/start)",
+          btn_demo_stop: "Detener",
+          btn_ev_stop: "Señal PARE",
+          btn_ev_yield: "Ceda el Paso",
+          btn_ev_school30: "Zona Escolar 30",
+          btn_ev_ped: "Peatón Cruzando",
+          btn_ev_deer: "Cruza Venado / Animal",
+          btn_ev_light: "Semáforo Rojo",
+          btn_ev_left: "Auto Lateral Izq",
+          btn_ev_right: "Auto Lateral Der",
+          lbl_stream_hub: "Transmitir ruta al Backend (/api/telemetry)",
+          map_title: "Mapa de Ruta (Origen A → Destino B)",
+          btn_preset_city: "Ruta Multi-Cuadra",
+          btn_preset_hwy: "Autopista Curva",
+          btn_preset_random: "Ruta Aleatoria",
+          btn_send_frame: "Enviar Frame (/api/telemetry)",
+          btn_latest: "Último Frame",
+          launchers_title: "Lanzadores Cloud & Puente MuJoCo"
+        },
+        en: {
+          title: "Teslangel — OpenPilot Cloud Hub",
+          subtitle: "Realistic Front Camera + City/Highway + A-to-B Route Map · Vercel + Render",
+          backend_title: "Render / WebSocket Backend",
+          btn_connect: "Connect",
+          btn_same_origin: "This Server",
+          lbl_runtime: "Runtime / OS",
+          lbl_resources: "Disk / RAM",
+          lbl_gpu: "GPU",
+          lbl_ws_clients: "WS Clients",
+          clone_title: "OpenPilot & opendbc Vehicles",
+          btn_clone: "Trigger Clone",
+          btn_cars: "Scan /api/cars",
+          cars_placeholder: "Click \"Scan /api/cars\" to list supported opendbc brands and models.",
+          telemetry_title: "OpenPilot Front Camera, Environment & A → B Navigation",
+          btn_mode_city: "City Mode (Turns + Pedestrians)",
+          btn_mode_highway: "Highway Mode (110 km/h + Deer)",
+          btn_route_drive: "Drive Route A → B",
+          btn_demo_start: "Backend Demo (/api/demo/start)",
+          btn_demo_stop: "Stop",
+          btn_ev_stop: "STOP Sign",
+          btn_ev_yield: "Yield Sign",
+          btn_ev_school30: "School Zone 30",
+          btn_ev_ped: "Pedestrian Crossing",
+          btn_ev_deer: "Deer / Animal Crossing",
+          btn_ev_light: "Red Traffic Light",
+          btn_ev_left: "Side Car Left",
+          btn_ev_right: "Side Car Right",
+          lbl_stream_hub: "Stream route to Backend (/api/telemetry)",
+          map_title: "Route Map (Origin A → Destination B)",
+          btn_preset_city: "Multi-Block City",
+          btn_preset_hwy: "Curvy Highway",
+          btn_preset_random: "Random Route",
+          btn_send_frame: "Send Frame (/api/telemetry)",
+          btn_latest: "Latest Frame",
+          launchers_title: "Cloud Launchers & MuJoCo Bridge"
+        }
+      };
+
+      let lang = "es";
       let ws = null;
-      let localTimer = null;
-      let localStep = 0;
+      let reconnectTimer = null;
+      let simTimer = null;
+      let simTick = 0;
+      let allCarsData = null;
+      let lastHubPostAt = 0;
       const speedHistory = [];
+
+      const camState = {
+        envMode: "city", // "city" | "highway"
+        vEgo: 0,
+        aEgo: 0,
+        steerDeg: 0,
+        curvature: 0,
+        curveNear: 0,
+        curveFar: 0,
+        engaged: false,
+        leadDistance: 32,
+        source: "--",
+        streetName: "Av. Central",
+        nextIntersectionDistM: 99,
+        leftBlindspot: false,
+        rightBlindspot: false,
+        redLight: false,
+        speedLimitKmh: 50,
+        turnSignal: "none", // "none" | "left" | "right"
+        upcomingTurn: 0,
+        slowingReason: "",
+        detections: [],
+        trafficSigns: [],
+        cameraImage: null,
+        cameraImageSrc: null,
+        roadOffset: 0,
+        lastAnimTs: performance.now(),
+        manualEvent: null,
+      };
+
+      // --- Organic Multi-Block City & Winding Highway Graph ---
+      const MAP_W = 520;
+      const MAP_H = 250;
+      const MAP_SY = MAP_H / 325;
+      const METERS_PER_PX = 2.6;
+
+      const nodes = [
+        // Winding Outer Highway Ring (0..8)
+        { id: 0, x: 32,  y: 162, isHighway: true,  role: "highway",    label: "Acceso Oeste" },
+        { id: 1, x: 56,  y: 54,  isHighway: true,  role: "curve",      label: "Curva Mirador" },
+        { id: 2, x: 182, y: 30,  isHighway: true,  role: "highway",    label: "Viaducto Norte" },
+        { id: 3, x: 334, y: 34,  isHighway: true,  role: "highway",    label: "Enlace Norte" },
+        { id: 4, x: 458, y: 60,  isHighway: true,  role: "curve",      label: "S-Curva Bosques" },
+        { id: 5, x: 490, y: 178, isHighway: true,  role: "highway",    label: "Peaje Este" },
+        { id: 6, x: 434, y: 288, isHighway: true,  role: "curve",      label: "Costanera Sur" },
+        { id: 7, x: 268, y: 298, isHighway: true,  role: "highway",    label: "Puente Sur" },
+        { id: 8, x: 92,  y: 282, isHighway: true,  role: "curve",      label: "Bajada Lago" },
+        // Organic Inner Urban Blocks & Roundabout (9..25)
+        { id: 9,  x: 106, y: 138, isHighway: false, role: "station",    label: "Estación Oeste" },
+        { id: 10, x: 164, y: 82,  isHighway: false, role: "park",       label: "Plaza Norte" },
+        { id: 11, x: 258, y: 86,  isHighway: false, role: "urban",      label: "Av. Universidad" },
+        { id: 12, x: 356, y: 92,  isHighway: false, role: "school",     label: "Zona Escolar" },
+        { id: 13, x: 150, y: 174, isHighway: false, role: "park",       label: "Barrio Parque" },
+        { id: 14, x: 218, y: 152, isHighway: false, role: "roundabout", label: "Rotonda W" },
+        { id: 15, x: 254, y: 128, isHighway: false, role: "roundabout", label: "Rotonda N" },
+        { id: 16, x: 288, y: 156, isHighway: false, role: "roundabout", label: "Rotonda E" },
+        { id: 17, x: 250, y: 184, isHighway: false, role: "roundabout", label: "Rotonda S" },
+        { id: 18, x: 362, y: 152, isHighway: false, role: "hospital",   label: "Hospital Central" },
+        { id: 19, x: 428, y: 136, isHighway: false, role: "urban",      label: "Mirador Este" },
+        { id: 20, x: 132, y: 232, isHighway: false, role: "urban",      label: "Teatro Municipal" },
+        { id: 21, x: 204, y: 238, isHighway: false, role: "market",     label: "Mercado Sur" },
+        { id: 22, x: 296, y: 242, isHighway: false, role: "park",       label: "Paseo del Río" },
+        { id: 23, x: 378, y: 228, isHighway: false, role: "station",    label: "Terminal Buses" },
+        { id: 24, x: 324, y: 198, isHighway: false, role: "urban",      label: "Centro Cívico" },
+        { id: 25, x: 246, y: 268, isHighway: false, role: "school",     label: "Colegio Sur" },
+      ];
+
+      // Curved road segments: [fromId, toId, opts]
+      const rawRoadSegments = [
+        // Winding highway ring
+        [0, 1, { ctrl: [20, 96], streetName: "Autopista Oeste" }],
+        [1, 2, { ctrl: [108, 16], ctrl2: [142, 48], streetName: "Viaducto Mirador" }],
+        [2, 3, { ctrl: [256, 52], streetName: "Autopista Norte" }],
+        [3, 4, { ctrl: [404, 16], ctrl2: [436, 48], streetName: "S-Curva Bosques" }],
+        [4, 5, { ctrl: [500, 110], streetName: "Autopista Este" }],
+        [5, 6, { ctrl: [494, 246], ctrl2: [460, 272], streetName: "Curva Costanera" }],
+        [6, 7, { ctrl: [352, 314], streetName: "Costanera Sur" }],
+        [7, 8, { ctrl: [176, 314], ctrl2: [132, 268], streetName: "Curva del Lago" }],
+        [8, 0, { ctrl: [34, 230], streetName: "Acceso Lago" }],
+        // Highway <-> City ramps
+        [0, 9, { ctrl: [68, 134], streetName: "Enlace Estación" }],
+        [1, 10, { ctrl: [112, 54], streetName: "Bajada Plaza" }],
+        [2, 10, { ctrl: [182, 56], streetName: "Av. Norte" }],
+        [3, 11, { ctrl: [294, 58], streetName: "Av. Universidad" }],
+        [3, 12, { ctrl: [348, 64], streetName: "Acceso Escolar" }],
+        [4, 19, { ctrl: [452, 98], streetName: "Bajada Este" }],
+        [5, 19, { ctrl: [462, 152], streetName: "Av. Mirador" }],
+        [6, 23, { ctrl: [418, 260], streetName: "Acceso Terminal" }],
+        [7, 25, { ctrl: [256, 284], streetName: "Av. Colegio" }],
+        [8, 20, { ctrl: [102, 254], streetName: "Av. Teatro" }],
+        // One-way Rotonda Central (clockwise loop)
+        [14, 15, { oneWay: true, ctrl: [224, 128], streetName: "Rotonda Central" }],
+        [15, 16, { oneWay: true, ctrl: [284, 130], streetName: "Rotonda Central" }],
+        [16, 17, { oneWay: true, ctrl: [284, 184], streetName: "Rotonda Central" }],
+        [17, 14, { oneWay: true, ctrl: [220, 182], streetName: "Rotonda Central" }],
+        // Curved Inner City Avenues & Blocks
+        [9, 10,  { ctrl: [120, 100], streetName: "Calle Roble" }],
+        [10, 11, { ctrl: [212, 98], streetName: "Av. Universidad" }],
+        [11, 12, { ctrl: [306, 72], streetName: "Blvd. Ciencia" }],
+        [12, 19, { ctrl: [396, 104], streetName: "Calle Los Pinos" }],
+        [9, 13,  { ctrl: [120, 164], streetName: "Calle del Parque" }],
+        [10, 13, { ctrl: [148, 128], streetName: "Pasaje Jardín" }],
+        [11, 15, { ctrl: [252, 108], streetName: "Av. Central" }],
+        [12, 18, { ctrl: [374, 122], streetName: "Av. Salud" }],
+        [13, 14, { ctrl: [182, 150], streetName: "Av. Diagonal Oeste" }],
+        [16, 18, { ctrl: [326, 142], streetName: "Av. Hospital" }],
+        [18, 19, { ctrl: [396, 158], streetName: "Calle Este" }],
+        [9, 20,  { ctrl: [102, 192], streetName: "Av. Poniente" }],
+        [13, 20, { ctrl: [152, 204], streetName: "Calle Teatro" }],
+        [13, 21, { ctrl: [168, 216], streetName: "Av. Diagonal Sur" }],
+        [14, 21, { ctrl: [204, 196], streetName: "Calle Comercio" }],
+        [17, 21, { ctrl: [232, 214], streetName: "Av. Mercado" }],
+        [17, 22, { ctrl: [274, 212], streetName: "Paseo del Río" }],
+        [16, 24, { ctrl: [312, 174], streetName: "Calle Cívica" }],
+        [18, 24, { ctrl: [342, 178], streetName: "Pasaje Cívico" }],
+        [24, 22, { ctrl: [314, 224], streetName: "Calle Puente" }],
+        [24, 23, { ctrl: [358, 208], streetName: "Av. Estación" }],
+        [19, 23, { ctrl: [414, 190], streetName: "Blvd. Este" }],
+        [20, 21, { ctrl: [168, 246], streetName: "Calle Sur" }],
+        [21, 25, { ctrl: [222, 260], streetName: "Calle Escolar Sur" }],
+        [25, 22, { ctrl: [274, 264], ctrl2: [286, 242], streetName: "Curva del Río" }],
+        [22, 23, { ctrl: [338, 254], streetName: "Av. Terminal" }],
+        [20, 25, { ctrl: [182, 268], streetName: "Circunvalación Sur" }],
+      ];
+
+      // Scale Y coordinates proportionally to compact 520x250 map canvas
+      for (const n of nodes) {
+        n.y = Math.round(n.y * MAP_SY);
+      }
+      for (const seg of rawRoadSegments) {
+        const opts = seg[2];
+        if (opts.ctrl) opts.ctrl = [opts.ctrl[0], Math.round(opts.ctrl[1] * MAP_SY)];
+        if (opts.ctrl2) opts.ctrl2 = [opts.ctrl2[0], Math.round(opts.ctrl2[1] * MAP_SY)];
+      }
+
+      function sampleSegmentPoints(a, b, opts = {}, samples = 14) {
+        const pts = [];
+        for (let i = 0; i <= samples; i++) {
+          const t = i / samples;
+          const u = 1 - t;
+          let x, y;
+          if (opts.ctrl && opts.ctrl2) {
+            const [c1x, c1y] = opts.ctrl;
+            const [c2x, c2y] = opts.ctrl2;
+            x = u*u*u*a.x + 3*u*u*t*c1x + 3*u*t*t*c2x + t*t*t*b.x;
+            y = u*u*u*a.y + 3*u*u*t*c1y + 3*u*t*t*c2y + t*t*t*b.y;
+          } else if (opts.ctrl) {
+            const [cx, cy] = opts.ctrl;
+            x = u*u*a.x + 2*u*t*cx + t*t*b.x;
+            y = u*u*a.y + 2*u*t*cy + t*t*b.y;
+          } else {
+            x = a.x + (b.x - a.x) * t;
+            y = a.y + (b.y - a.y) * t;
+          }
+          pts.push({ x, y });
+        }
+        return pts;
+      }
+
+      const adjacency = Array.from({ length: nodes.length }, () => []);
+      for (const [u, v, opts] of rawRoadSegments) {
+        const a = nodes[u];
+        const b = nodes[v];
+        const fwdPts = sampleSegmentPoints(a, b, opts, 14);
+        let lenPx = 0;
+        for (let i = 1; i < fwdPts.length; i++) {
+          lenPx += Math.hypot(fwdPts[i].x - fwdPts[i - 1].x, fwdPts[i].y - fwdPts[i - 1].y);
+        }
+        adjacency[u].push({ to: v, pts: fwdPts, dist: lenPx, streetName: opts.streetName || "Calle", isHwy: a.isHighway && b.isHighway });
+        if (!opts.oneWay) {
+          const revOpts = opts.ctrl2
+            ? { ...opts, ctrl: opts.ctrl2, ctrl2: opts.ctrl }
+            : opts;
+          const revPts = sampleSegmentPoints(b, a, revOpts, 14);
+          adjacency[v].push({ to: u, pts: revPts, dist: lenPx, streetName: opts.streetName || "Calle", isHwy: a.isHighway && b.isHighway });
+        }
+      }
+
+      function findEdge(u, v) {
+        return adjacency[u].find((e) => e.to === v) || null;
+      }
+
+      function computeShortestPath(startId, endId, jitterWeights = null) {
+        const dist = new Array(nodes.length).fill(Infinity);
+        const prev = new Array(nodes.length).fill(-1);
+        const visited = new Array(nodes.length).fill(false);
+        dist[startId] = 0;
+
+        for (let step = 0; step < nodes.length; step++) {
+          let u = -1;
+          for (let i = 0; i < nodes.length; i++) {
+            if (!visited[i] && (u === -1 || dist[i] < dist[u])) u = i;
+          }
+          if (u === -1 || dist[u] === Infinity || u === endId) break;
+          visited[u] = true;
+          for (const edge of adjacency[u]) {
+            const vNode = nodes[edge.to];
+            const uNode = nodes[u];
+            const modeFactor = camState.envMode === "highway"
+              ? (edge.isHwy ? 0.55 : 1.65)
+              : (uNode.isHighway && vNode.isHighway ? 1.85 : 0.85);
+            const jitter = jitterWeights ? (jitterWeights.get(`${u}-${edge.to}`) || 1) : 1;
+            const alt = dist[u] + edge.dist * modeFactor * jitter;
+            if (alt < dist[edge.to]) {
+              dist[edge.to] = alt;
+              prev[edge.to] = u;
+            }
+          }
+        }
+
+        const pathIds = [];
+        let cur = endId;
+        while (cur !== -1) {
+          pathIds.unshift(cur);
+          if (cur === startId) break;
+          cur = prev[cur];
+        }
+        if (pathIds[0] !== startId) return [startId];
+        return pathIds;
+      }
+
+      function computeMultiLegPath(stops, jitterWeights = null) {
+        if (!stops || stops.length < 2) return stops || [0];
+        const full = [];
+        for (let i = 0; i < stops.length - 1; i++) {
+          const seg = computeShortestPath(stops[i], stops[i + 1], jitterWeights);
+          if (i === 0) full.push(...seg);
+          else full.push(...seg.slice(1));
+        }
+        return full;
+      }
+
+      function buildSmoothRoute(pathIds) {
+        if (pathIds.length < 2) {
+          const n = nodes[pathIds[0]];
+          return {
+            points: [{ x: n.x, y: n.y, s: 0, isHighway: n.isHighway, streetName: n.label }],
+            nodeStops: [{ nodeId: n.id, s: 0 }],
+            totalMeters: 0,
+          };
+        }
+
+        const rawPts = [];
+        const nodeStops = [];
+        for (let i = 0; i < pathIds.length - 1; i++) {
+          const u = pathIds[i];
+          const v = pathIds[i + 1];
+          const edge = findEdge(u, v);
+          const pts = edge ? edge.pts : [nodes[u], nodes[v]];
+          const streetName = edge ? edge.streetName : "Vía";
+          const isHwy = edge ? edge.isHwy : (nodes[u].isHighway && nodes[v].isHighway);
+
+          if (i === 0) {
+            nodeStops.push({ nodeId: u, idx: 0 });
+            rawPts.push({ x: pts[0].x, y: pts[0].y, isHighway: isHwy, streetName });
+          }
+          for (let k = 1; k < pts.length; k++) {
+            rawPts.push({ x: pts[k].x, y: pts[k].y, isHighway: isHwy, streetName });
+          }
+          nodeStops.push({ nodeId: v, idx: rawPts.length - 1 });
+        }
+
+        // Multi-pass Chaikin smoothing so heading(s) is C1/C2 continuous across every corner
+        let smoothed = rawPts;
+        for (let pass = 0; pass < 3; pass++) {
+          const next = [smoothed[0]];
+          for (let i = 1; i < smoothed.length - 1; i++) {
+            const pPrev = smoothed[i - 1];
+            const pCur = smoothed[i];
+            const pNext = smoothed[i + 1];
+            next.push({
+              x: pPrev.x * 0.25 + pCur.x * 0.5 + pNext.x * 0.25,
+              y: pPrev.y * 0.25 + pCur.y * 0.5 + pNext.y * 0.25,
+              isHighway: pCur.isHighway,
+              streetName: pCur.streetName,
+            });
+          }
+          next.push(smoothed[smoothed.length - 1]);
+          smoothed = next;
+        }
+
+        let accMeters = 0;
+        const withDist = [{ ...smoothed[0], s: 0 }];
+        for (let i = 1; i < smoothed.length; i++) {
+          const dPx = Math.hypot(smoothed[i].x - smoothed[i - 1].x, smoothed[i].y - smoothed[i - 1].y);
+          accMeters += dPx * METERS_PER_PX;
+          withDist.push({ ...smoothed[i], s: accMeters });
+        }
+
+        const mappedStops = nodeStops.map((ns) => ({
+          nodeId: ns.nodeId,
+          s: withDist[Math.min(ns.idx, withDist.length - 1)].s,
+        }));
+
+        return { points: withDist, nodeStops: mappedStops, totalMeters: accMeters };
+      }
+
+      const routeState = {
+        originId: 20,      // Teatro Municipal
+        destId: 23,        // Terminal Buses
+        waypoints: [10, 18], // Multi-cuadra default route: Teatro -> Plaza Norte -> Rotonda -> Hospital -> Terminal
+        pickTarget: "dest",
+        pathIds: [],
+        nodeStops: [],
+        milestones: [],
+        polyline: [],
+        totalMeters: 0,
+        progressMeters: 0,
+        driving: false,
+        arrived: false,
+        egoX: nodes[20].x,
+        egoY: nodes[20].y,
+        egoHeading: 0,
+      };
+
+      function buildRouteMilestones(nodeStops) {
+        const ms = [];
+        for (let i = 1; i < nodeStops.length - 1; i++) {
+          const st = nodeStops[i];
+          const node = nodes[st.nodeId];
+          let eventKind = null;
+          if (node.role === "school") eventKind = Math.random() < 0.55 ? "pedestrian" : "school30";
+          else if (node.role === "roundabout" && i === nodeStops.findIndex((x) => nodes[x.nodeId].role === "roundabout")) eventKind = "yield";
+          else if (node.role === "hospital" || node.role === "market") eventKind = Math.random() < 0.5 ? "pedestrian" : "redlight";
+          else if (node.role === "park") eventKind = Math.random() < 0.4 ? "cyclist" : "pedestrian";
+          else if (node.role === "curve" && node.isHighway) eventKind = Math.random() < 0.6 ? "animal" : null;
+          else if (node.role === "urban" || node.role === "station") {
+            const r = Math.random();
+            eventKind = r < 0.34 ? "stop" : r < 0.66 ? "redlight" : r < 0.85 ? "yield" : null;
+          }
+          if (eventKind) {
+            ms.push({ nodeId: node.id, label: node.label, s: st.s, kind: eventKind, triggered: false });
+          }
+        }
+        return ms;
+      }
+
+      function rebuildRoute(resetProgress = true) {
+        const stops = [routeState.originId, ...(routeState.waypoints || []), routeState.destId];
+        routeState.pathIds = computeMultiLegPath(stops);
+        const built = buildSmoothRoute(routeState.pathIds);
+        routeState.polyline = built.points;
+        routeState.nodeStops = built.nodeStops;
+        routeState.milestones = buildRouteMilestones(built.nodeStops);
+        routeState.totalMeters = built.totalMeters;
+        if (resetProgress) {
+          routeState.progressMeters = 0;
+          routeState.arrived = false;
+          const p0 = routeState.polyline[0];
+          const p1 = routeState.polyline[1] || p0;
+          routeState.egoX = p0.x;
+          routeState.egoY = p0.y;
+          routeState.egoHeading = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+        }
+        updateRouteSummary();
+      }
+
+      function sampleRouteAt(sMeters) {
+        const pts = routeState.polyline;
+        if (pts.length === 0) return { x: 0, y: 0, heading: 0, isHighway: false, streetName: "Vía" };
+        if (pts.length === 1 || sMeters <= 0) {
+          const p0 = pts[0];
+          const p1 = pts[1] || p0;
+          return { x: p0.x, y: p0.y, heading: Math.atan2(p1.y - p0.y, p1.x - p0.x), isHighway: p0.isHighway, streetName: p0.streetName };
+        }
+        const maxS = pts[pts.length - 1].s;
+        if (sMeters >= maxS) {
+          const a = pts[pts.length - 2];
+          const b = pts[pts.length - 1];
+          return { x: b.x, y: b.y, heading: Math.atan2(b.y - a.y, b.x - a.x), isHighway: b.isHighway, streetName: b.streetName };
+        }
+        for (let i = 1; i < pts.length; i++) {
+          if (pts[i].s >= sMeters) {
+            const a = pts[i - 1];
+            const b = pts[i];
+            const span = Math.max(1e-5, b.s - a.s);
+            const t = (sMeters - a.s) / span;
+            return {
+              x: a.x + (b.x - a.x) * t,
+              y: a.y + (b.y - a.y) * t,
+              heading: Math.atan2(b.y - a.y, b.x - a.x),
+              isHighway: b.isHighway,
+              streetName: b.streetName || "Vía",
+            };
+          }
+        }
+        const last = pts[pts.length - 1];
+        return { x: last.x, y: last.y, heading: 0, isHighway: last.isHighway, streetName: last.streetName || "Vía" };
+      }
+
+      function wrapAngle(a) {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      }
+
+      function updateRouteSummary() {
+        const rem = Math.max(0, routeState.totalMeters - routeState.progressMeters);
+        const speed = Math.max(3, camState.vEgo || (camState.envMode === "highway" ? 24 : 11));
+        const eta = Math.round(rem / speed);
+        const pill = document.getElementById("route-status-pill");
+        const sum = document.getElementById("route-summary");
+        const stopsCount = Math.max(0, routeState.pathIds.length - 2);
+        if (routeState.arrived) {
+          pill.textContent = "Destino alcanzado";
+          pill.style.borderColor = "#22c55e";
+          sum.textContent = `Llegada completada en ${nodes[routeState.destId].label} (0 km/h). Clic en el mapa o "Ruta Aleatoria" para otro recorrido.`;
+        } else if (routeState.driving) {
+          pill.textContent = `${Math.round(rem)} m · ${eta}s`;
+          pill.style.borderColor = "#38bdf8";
+          sum.textContent = `${camState.streetName} · ${nodes[routeState.originId].label} → ${nodes[routeState.destId].label} (${stopsCount} cruces) · ${camState.slowingReason || "Velocidad crucero"}`;
+        } else {
+          pill.textContent = `${Math.round(routeState.totalMeters)} m · ${stopsCount} cruces`;
+          pill.style.borderColor = "#24344f";
+          sum.textContent = `Ruta lista: ${nodes[routeState.originId].label} → ${nodes[routeState.destId].label} (${stopsCount} intersecciones/curvas, ${Math.round(routeState.totalMeters)} m).`;
+        }
+      }
+
+      function applyLang() {
+        const dict = i18n[lang];
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (dict[key]) el.textContent = dict[key];
+        });
+      }
+
+      document.getElementById("lang-toggle").addEventListener("click", () => {
+        lang = lang === "es" ? "en" : "es";
+        applyLang();
+      });
 
       function currentBase() {
         return hubInput.value.trim().replace(/\/+$/, "");
+      }
+
+      function updateWsUrls() {
+        const base = currentBase();
+        const wsBase = base.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:") + "/ws/telemetry";
+        document.getElementById("ws-pub-url").textContent = wsBase + "?role=publisher";
+        document.getElementById("ws-sub-url").textContent = wsBase + "?role=subscriber";
+        document.getElementById("mujoco-cmd").textContent =
+          "python -m robotics_bridge.openpilot_telemetry_adapter --ws " + wsBase + "?role=subscriber --udp 127.0.0.1:9877";
+      }
+
+      function setEnvMode(mode) {
+        camState.envMode = mode;
+        document.getElementById("btn-mode-city").classList.toggle("mode-active", mode === "city");
+        document.getElementById("btn-mode-highway").classList.toggle("mode-active", mode === "highway");
+        document.getElementById("env-badge").textContent =
+          mode === "city" ? "ENTORNO: CIUDAD (50 km/h)" : "ENTORNO: AUTOPISTA (110 km/h)";
+        if (!routeState.driving) {
+          rebuildRoute(true);
+        } else {
+          rebuildRoute(false);
+        }
       }
 
       function renderFrame(f) {
@@ -183,19 +893,93 @@
         const steer = Number(f.steeringAngleDeg || 0);
         const curv = Number(f.laneCurvature || 0);
         const engaged = Boolean(f.engaged);
+        const leadDist = Number(f.leadDistance ?? f.leadDistanceM ?? (camState.envMode === "highway" ? 45 : 24));
 
-        document.getElementById("t-vego").textContent = vEgo.toFixed(2) + " m/s";
+        if (f.mode === "city" || f.mode === "highway") {
+          if (camState.envMode !== f.mode) setEnvMode(f.mode);
+        }
+
+        camState.vEgo = vEgo;
+        camState.aEgo = aEgo;
+        camState.steerDeg = steer;
+        camState.curvature = curv;
+        camState.curveNear = Number.isFinite(Number(f.curveNear)) ? Number(f.curveNear) : curv * 18;
+        camState.curveFar = Number.isFinite(Number(f.curveFar)) ? Number(f.curveFar) : 0;
+        camState.engaged = engaged;
+        camState.leadDistance = Number.isFinite(leadDist) ? leadDist : 32;
+        camState.source = String(f.source || "--");
+        camState.streetName = f.streetName ? String(f.streetName) : (camState.envMode === "highway" ? "Autopista" : "Vía Urbana");
+        camState.nextIntersectionDistM = Number.isFinite(Number(f.nextIntersectionDistM)) ? Number(f.nextIntersectionDistM) : 99;
+        camState.leftBlindspot = Boolean(f.leftBlindspot);
+        camState.rightBlindspot = Boolean(f.rightBlindspot);
+        camState.redLight = Boolean(f.redLight);
+        camState.speedLimitKmh = Number(f.speedLimitKmh || (camState.envMode === "highway" ? 110 : 50));
+        camState.turnSignal = f.turnSignal === "left" || f.turnSignal === "right" ? f.turnSignal : "none";
+        camState.slowingReason = f.slowingReason ? String(f.slowingReason) : "";
+        camState.trafficSigns = Array.isArray(f.trafficSigns) ? f.trafficSigns : [];
+
+        if (Array.isArray(f.detections)) {
+          camState.detections = f.detections;
+        } else {
+          camState.detections = [
+            { id: "lead-1", kind: camState.envMode === "highway" ? "suv" : "sedan", distanceM: camState.leadDistance, lateralOffsetM: 0, alert: camState.leadDistance < 18 }
+          ];
+        }
+
+        if (typeof f.cameraFrame === "string" && f.cameraFrame.startsWith("data:image/") && f.cameraFrame !== camState.cameraImageSrc) {
+          const img = new Image();
+          img.onload = () => { camState.cameraImage = img; };
+          img.src = f.cameraFrame;
+          camState.cameraImageSrc = f.cameraFrame;
+        } else if (!f.cameraFrame) {
+          camState.cameraImage = null;
+          camState.cameraImageSrc = null;
+        }
+
+        document.getElementById("t-vego").textContent = vEgo.toFixed(2) + " m/s (" + (vEgo * 3.6).toFixed(0) + " km/h)";
         document.getElementById("t-aego").textContent = aEgo.toFixed(2) + " m/s²";
         document.getElementById("t-steer").textContent = steer.toFixed(2) + "°";
         document.getElementById("t-curv").textContent = curv.toFixed(5);
-        document.getElementById("t-engaged").textContent = String(engaged);
-        document.getElementById("t-source").textContent = String(f.source || "--");
+        document.getElementById("t-lead").textContent = camState.leadDistance.toFixed(1) + " m";
+        document.getElementById("t-source").textContent = camState.source;
 
         const ep = document.getElementById("engaged-pill");
         ep.textContent = engaged ? "ENGAGED" : "DISENGAGED";
         ep.style.borderColor = engaged ? "#22c55e" : "#f59e0b";
+        ep.style.color = engaged ? "#86efac" : "#fcd34d";
 
-        document.getElementById("steer-wheel").setAttribute("transform", "rotate(" + steer.toFixed(1) + " 60 60)");
+        const riskObjs = camState.detections.filter((d) => ["pedestrian", "animal", "cyclist"].includes(d.kind));
+        const sideCount = camState.detections.filter((d) => ["car", "sedan", "suv", "truck"].includes(d.kind) && Math.abs(Number(d.lateralOffsetM || 0)) > 1.8).length;
+        document.getElementById("cam-objects-summary").textContent =
+          `Lead: ${camState.leadDistance.toFixed(1)} m · Laterales: ${sideCount} · Riesgos: ${riskObjs.length}`;
+
+        const alertPill = document.getElementById("sensor-alert-pill");
+        if (camState.detections.some((d) => d.kind === "animal")) {
+          alertPill.textContent = "ALERTA: FAUNA / VENADO";
+          alertPill.style.borderColor = "#ef4444";
+          alertPill.style.color = "#fca5a5";
+        } else if (camState.detections.some((d) => d.kind === "pedestrian")) {
+          alertPill.textContent = "ALERTA: PEATÓN DETECTADO";
+          alertPill.style.borderColor = "#ef4444";
+          alertPill.style.color = "#fca5a5";
+        } else if (camState.redLight) {
+          alertPill.textContent = "SEMÁFORO EN ROJO";
+          alertPill.style.borderColor = "#ef4444";
+          alertPill.style.color = "#fca5a5";
+        } else if (Math.abs(steer) > 16 || camState.slowingReason) {
+          alertPill.textContent = camState.slowingReason || "REDUCIENDO EN CURVA";
+          alertPill.style.borderColor = "#f59e0b";
+          alertPill.style.color = "#fcd34d";
+        } else if (camState.leftBlindspot || camState.rightBlindspot) {
+          alertPill.textContent = camState.leftBlindspot ? "SENSOR LATERAL IZQ" : "SENSOR LATERAL DER";
+          alertPill.style.borderColor = "#f59e0b";
+          alertPill.style.color = "#fcd34d";
+        } else {
+          alertPill.textContent = "SENSORES: DESPEJADO";
+          alertPill.style.borderColor = "#22c55e";
+          alertPill.style.color = "#86efac";
+        }
+
         speedHistory.push(vEgo);
         if (speedHistory.length > 50) speedHistory.shift();
         if (speedHistory.length >= 2) {
@@ -209,25 +993,1445 @@
         }
       }
 
-      function stopLocalDemo() {
-        if (localTimer) {
-          clearInterval(localTimer);
-          localTimer = null;
+      // --- Realistic Canvas Drawing Primitives ---
+      function roundRectPath(c, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        c.beginPath();
+        c.moveTo(x + rad, y);
+        c.lineTo(x + w - rad, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + rad);
+        c.lineTo(x + w, y + h - rad);
+        c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        c.lineTo(x + rad, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - rad);
+        c.lineTo(x, y + rad);
+        c.quadraticCurveTo(x, y, x + rad, y);
+        c.closePath();
+      }
+
+      function drawBracket(c, x, y, w, h, color) {
+        const len = Math.max(7, Math.min(18, Math.min(w, h) * 0.25));
+        c.strokeStyle = color;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.moveTo(x, y + len); c.lineTo(x, y); c.lineTo(x + len, y);
+        c.moveTo(x + w - len, y); c.lineTo(x + w, y); c.lineTo(x + w, y + len);
+        c.moveTo(x, y + h - len); c.lineTo(x, y + h); c.lineTo(x + len, y + h);
+        c.moveTo(x + w - len, y + h); c.lineTo(x + w, y + h); c.lineTo(x + w, y + h - len);
+        c.stroke();
+      }
+
+      function drawRealisticVehicle(c, x, y, scale, kind, dist, isAlert, isBraking, lateralMeters) {
+        const isTruck = kind === "truck";
+        const isSuv = kind === "suv";
+        const carW = (isTruck ? 130 : isSuv ? 116 : 108) * scale + 18;
+        const carH = (isTruck ? 112 : isSuv ? 76 : 62) * scale + 12;
+        const cx = x - carW / 2;
+        const cy = y - carH;
+
+        // Ground shadow
+        c.fillStyle = "rgba(0, 0, 0, 0.55)";
+        c.beginPath();
+        c.ellipse(x, y + 2, carW * 0.52, Math.max(3, 8 * scale), 0, 0, Math.PI * 2);
+        c.fill();
+
+        // Tires
+        const wheelW = Math.max(5, carW * 0.16);
+        const wheelH = Math.max(4, carH * 0.18);
+        c.fillStyle = "#060911";
+        roundRectPath(c, cx + carW * 0.06, y - wheelH * 0.8, wheelW, wheelH, 2);
+        c.fill();
+        roundRectPath(c, cx + carW - wheelW - carW * 0.06, y - wheelH * 0.8, wheelW, wheelH, 2);
+        c.fill();
+
+        if (isTruck) {
+          // Cargo trailer box
+          const cargoGrad = c.createLinearGradient(cx, cy, cx + carW, cy + carH * 0.85);
+          cargoGrad.addColorStop(0, "#cbd5e1");
+          cargoGrad.addColorStop(0.5, "#94a3b8");
+          cargoGrad.addColorStop(1, "#64748b");
+          c.fillStyle = cargoGrad;
+          roundRectPath(c, cx + carW * 0.04, cy, carW * 0.92, carH * 0.78, 4);
+          c.fill();
+          c.strokeStyle = "#334155";
+          c.lineWidth = 1.5;
+          c.strokeRect(cx + carW * 0.08, cy + carH * 0.06, carW * 0.84, carH * 0.66);
+          // Rear door split line
+          c.beginPath();
+          c.moveTo(x, cy + carH * 0.06);
+          c.lineTo(x, cy + carH * 0.72);
+          c.stroke();
+          // Underride bumper
+          c.fillStyle = "#1e293b";
+          c.fillRect(cx + carW * 0.06, cy + carH * 0.78, carW * 0.88, carH * 0.14);
+        } else {
+          // Side mirrors
+          c.fillStyle = isSuv ? "#334155" : "#1e3a5f";
+          c.fillRect(cx - carW * 0.05, cy + carH * 0.34, carW * 0.08, Math.max(3, carH * 0.09));
+          c.fillRect(cx + carW * 0.97, cy + carH * 0.34, carW * 0.08, Math.max(3, carH * 0.09));
+
+          // Cabin / greenhouse trapezoid
+          const roofInset = isSuv ? 0.13 : 0.17;
+          c.beginPath();
+          c.moveTo(cx + carW * roofInset, cy + carH * 0.06);
+          c.lineTo(cx + carW * (1 - roofInset), cy + carH * 0.06);
+          c.lineTo(cx + carW * 0.92, cy + carH * 0.42);
+          c.lineTo(cx + carW * 0.08, cy + carH * 0.42);
+          c.closePath();
+          const bodyGrad = c.createLinearGradient(cx, cy, cx, y);
+          bodyGrad.addColorStop(0, isSuv ? "#475569" : "#3b82f6");
+          bodyGrad.addColorStop(0.5, isSuv ? "#334155" : "#1d4ed8");
+          bodyGrad.addColorStop(1, "#0f172a");
+          c.fillStyle = bodyGrad;
+          c.fill();
+
+          // Tinted rear windshield + sky sheen
+          c.beginPath();
+          c.moveTo(cx + carW * (roofInset + 0.04), cy + carH * 0.11);
+          c.lineTo(cx + carW * (1 - roofInset - 0.04), cy + carH * 0.11);
+          c.lineTo(cx + carW * 0.86, cy + carH * 0.39);
+          c.lineTo(cx + carW * 0.14, cy + carH * 0.39);
+          c.closePath();
+          const glassGrad = c.createLinearGradient(cx, cy, cx + carW, cy + carH * 0.4);
+          glassGrad.addColorStop(0, "#0b1324");
+          glassGrad.addColorStop(0.55, "#1e3a5f");
+          glassGrad.addColorStop(1, "#090f1c");
+          c.fillStyle = glassGrad;
+          c.fill();
+
+          // Lower chassis body
+          const trunkGrad = c.createLinearGradient(cx, cy + carH * 0.38, cx, cy + carH * 0.88);
+          trunkGrad.addColorStop(0, isSuv ? "#475569" : "#2563eb");
+          trunkGrad.addColorStop(0.65, isSuv ? "#1e293b" : "#1e3a8a");
+          trunkGrad.addColorStop(1, "#0f172a");
+          c.fillStyle = trunkGrad;
+          roundRectPath(c, cx + carW * 0.03, cy + carH * 0.38, carW * 0.94, carH * 0.46, 5);
+          c.fill();
+
+          // Rear bumper & license plate
+          c.fillStyle = "#0b1120";
+          roundRectPath(c, cx + carW * 0.05, cy + carH * 0.72, carW * 0.9, carH * 0.16, 3);
+          c.fill();
+          c.fillStyle = "#e2e8f0";
+          c.fillRect(x - carW * 0.1, cy + carH * 0.58, carW * 0.2, Math.max(3, carH * 0.1));
+        }
+
+        // LED Tail lights + dynamic brake glow
+        const lightW = Math.max(5, carW * 0.17);
+        const lightH = Math.max(3, carH * 0.11);
+        const lightY = isTruck ? cy + carH * 0.81 : cy + carH * 0.46;
+        const braking = isAlert || isBraking;
+
+        if (braking) {
+          c.save();
+          c.shadowColor = "#ef4444";
+          c.shadowBlur = 14;
+          c.fillStyle = "#ff2a2a";
+          roundRectPath(c, cx + carW * 0.06, lightY, lightW, lightH, 2);
+          c.fill();
+          roundRectPath(c, cx + carW * 0.94 - lightW, lightY, lightW, lightH, 2);
+          c.fill();
+          if (!isTruck) {
+            c.fillRect(x - carW * 0.14, cy + carH * 0.09, carW * 0.28, Math.max(2, carH * 0.04));
+          }
+          c.restore();
+        } else {
+          c.fillStyle = "#dc2626";
+          roundRectPath(c, cx + carW * 0.06, lightY, lightW, lightH, 2);
+          c.fill();
+          roundRectPath(c, cx + carW * 0.94 - lightW, lightY, lightW, lightH, 2);
+          c.fill();
+        }
+
+        // ADAS Bracket + Compact Pill
+        const isSide = Math.abs(lateralMeters) > 1.8;
+        const color = braking ? "#f59e0b" : isSide ? "#a855f7" : "#38bdf8";
+        drawBracket(c, cx - 4, cy - 4, carW + 8, carH + 6, color);
+
+        const tag = isTruck ? `CAMIÓN ${dist.toFixed(0)}m` : isSide ? `LATERAL ${dist.toFixed(0)}m` : `LEAD ${dist.toFixed(1)}m`;
+        const tagW = Math.max(76, tag.length * 7.2 + 12);
+        c.fillStyle = braking ? "rgba(180, 83, 9, 0.92)" : "rgba(15, 23, 42, 0.86)";
+        roundRectPath(c, x - tagW / 2, cy - 22, tagW, 16, 4);
+        c.fill();
+        c.fillStyle = "#f8fafc";
+        c.font = "bold 10.5px ui-monospace, monospace";
+        c.textAlign = "center";
+        c.fillText(tag, x, cy - 10);
+        c.textAlign = "left";
+      }
+
+      function drawRealisticDeer(c, x, y, scale, animPhase) {
+        const w = 68 * scale + 20;
+        const h = 58 * scale + 18;
+        const stride = Math.sin(animPhase * 8) * 7 * scale;
+
+        // Shadow
+        c.fillStyle = "rgba(0, 0, 0, 0.5)";
+        c.beginPath();
+        c.ellipse(x, y + 2, w * 0.45, Math.max(3, 6 * scale), 0, 0, Math.PI * 2);
+        c.fill();
+
+        // Legs
+        c.strokeStyle = "#78350f";
+        c.lineWidth = Math.max(2, 4 * scale);
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(x - w * 0.24, y - h * 0.35);
+        c.lineTo(x - w * 0.28 + stride, y);
+        c.moveTo(x - w * 0.14, y - h * 0.35);
+        c.lineTo(x - w * 0.1 - stride, y);
+        c.moveTo(x + w * 0.18, y - h * 0.35);
+        c.lineTo(x + w * 0.24 - stride, y);
+        c.moveTo(x + w * 0.26, y - h * 0.35);
+        c.lineTo(x + w * 0.3 + stride, y);
+        c.stroke();
+
+        // Torso
+        c.fillStyle = "#b45309";
+        c.beginPath();
+        c.ellipse(x, y - h * 0.44, w * 0.34, h * 0.17, 0, 0, Math.PI * 2);
+        c.fill();
+
+        // Neck & Head
+        c.fillStyle = "#92400e";
+        c.beginPath();
+        c.moveTo(x + w * 0.18, y - h * 0.48);
+        c.lineTo(x + w * 0.32, y - h * 0.78);
+        c.lineTo(x + w * 0.4, y - h * 0.72);
+        c.lineTo(x + w * 0.28, y - h * 0.4);
+        c.closePath();
+        c.fill();
+        c.beginPath();
+        c.ellipse(x + w * 0.37, y - h * 0.78, w * 0.11, h * 0.08, 0.2, 0, Math.PI * 2);
+        c.fill();
+
+        // Antlers
+        c.strokeStyle = "#fde68a";
+        c.lineWidth = Math.max(1.5, 2.2 * scale);
+        c.beginPath();
+        c.moveTo(x + w * 0.33, y - h * 0.84);
+        c.lineTo(x + w * 0.28, y - h * 1.02);
+        c.moveTo(x + w * 0.3, y - h * 0.94);
+        c.lineTo(x + w * 0.38, y - h * 0.98);
+        c.stroke();
+
+        drawBracket(c, x - w * 0.48, y - h * 1.06, w * 0.98, h * 1.08, "#ef4444");
+      }
+
+      function drawRealisticPedestrian(c, x, y, scale, animPhase, dist) {
+        const w = 30 * scale + 12;
+        const h = 84 * scale + 20;
+        const bx = x - w / 2;
+        const by = y - h;
+        const stride = Math.sin(animPhase * 7) * 6 * scale;
+
+        c.fillStyle = "rgba(0,0,0,0.45)";
+        c.beginPath();
+        c.ellipse(x, y + 1, w * 0.45, Math.max(2, 5 * scale), 0, 0, Math.PI * 2);
+        c.fill();
+
+        // Legs
+        c.strokeStyle = "#cbd5e1";
+        c.lineWidth = Math.max(2.2, 4.5 * scale);
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(x - 2 * scale, by + h * 0.6);
+        c.lineTo(x - 4 * scale + stride, y);
+        c.moveTo(x + 2 * scale, by + h * 0.6);
+        c.lineTo(x + 4 * scale - stride, y);
+        c.stroke();
+
+        // Jacket torso
+        c.fillStyle = "#f97316";
+        roundRectPath(c, x - 7 * scale - 2, by + h * 0.27, 14 * scale + 4, h * 0.35, 4);
+        c.fill();
+
+        // Head
+        c.fillStyle = "#fed7aa";
+        c.beginPath();
+        c.arc(x, by + h * 0.16, Math.max(3.5, 8 * scale), 0, Math.PI * 2);
+        c.fill();
+
+        drawBracket(c, bx - 4, by - 2, w + 8, h + 4, "#ef4444");
+        c.fillStyle = "rgba(220, 38, 38, 0.9)";
+        roundRectPath(c, x - 44, by - 20, 88, 16, 4);
+        c.fill();
+        c.fillStyle = "#fff";
+        c.font = "bold 10.5px ui-monospace, monospace";
+        c.textAlign = "center";
+        c.fillText(`PEATÓN ${dist.toFixed(1)}m`, x, by - 8);
+        c.textAlign = "left";
+      }
+
+      function drawRealisticCyclist(c, x, y, scale, dist) {
+        const w = 36 * scale + 14;
+        const h = 76 * scale + 18;
+        const bx = x - w / 2;
+        const by = y - h;
+
+        c.fillStyle = "rgba(0,0,0,0.45)";
+        c.beginPath();
+        c.ellipse(x, y + 1, w * 0.42, Math.max(2, 5 * scale), 0, 0, Math.PI * 2);
+        c.fill();
+
+        // Rear wheel
+        c.strokeStyle = "#94a3b8";
+        c.lineWidth = Math.max(2, 3 * scale);
+        c.beginPath();
+        c.ellipse(x, y - h * 0.18, Math.max(2.5, 4 * scale), h * 0.18, 0, 0, Math.PI * 2);
+        c.stroke();
+
+        // Rider jersey + helmet
+        c.fillStyle = "#eab308";
+        roundRectPath(c, x - 7 * scale - 2, by + h * 0.25, 14 * scale + 4, h * 0.34, 4);
+        c.fill();
+        c.fillStyle = "#38bdf8";
+        c.beginPath();
+        c.arc(x, by + h * 0.15, Math.max(4, 8 * scale), Math.PI, 0);
+        c.fill();
+
+        drawBracket(c, bx - 4, by - 2, w + 8, h + 4, "#f59e0b");
+        c.fillStyle = "rgba(180, 83, 9, 0.9)";
+        roundRectPath(c, x - 44, by - 20, 88, 16, 4);
+        c.fill();
+        c.fillStyle = "#fff";
+        c.font = "bold 10.5px ui-monospace, monospace";
+        c.textAlign = "center";
+        c.fillText(`CICLISTA ${dist.toFixed(1)}m`, x, by - 8);
+        c.textAlign = "left";
+      }
+
+      function drawRoadsideTrafficSign(c, x, y, scale, sign) {
+        const poleH = 92 * scale + 28;
+        const size = 26 * scale + 12;
+        const cx = x;
+        const cy = y - poleH;
+        const kind = String(sign.kind || "stop");
+
+        // Post shadow & metallic pole
+        c.fillStyle = "rgba(0,0,0,0.4)";
+        c.beginPath();
+        c.ellipse(x, y + 1, Math.max(4, 9 * scale), Math.max(2, 4 * scale), 0, 0, Math.PI * 2);
+        c.fill();
+
+        c.strokeStyle = "#94a3b8";
+        c.lineWidth = Math.max(2, 4.5 * scale);
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x, cy);
+        c.stroke();
+
+        if (kind === "stop") {
+          // Red octagon PARE
+          c.fillStyle = "#dc2626";
+          c.strokeStyle = "#ffffff";
+          c.lineWidth = Math.max(1.8, 3 * scale);
+          c.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const ang = (i * Math.PI) / 4 + Math.PI / 8;
+            const px = cx + Math.cos(ang) * size;
+            const py = cy + Math.sin(ang) * size;
+            if (i === 0) c.moveTo(px, py);
+            else c.lineTo(px, py);
+          }
+          c.closePath();
+          c.fill();
+          c.stroke();
+          c.fillStyle = "#ffffff";
+          c.font = `bold ${Math.max(8, Math.round(size * 0.56))}px system-ui, sans-serif`;
+          c.textAlign = "center";
+          c.fillText("PARE", cx, cy + size * 0.2);
+          c.textAlign = "left";
+        } else if (kind === "yield") {
+          // Inverted triangle CEDA EL PASO
+          c.fillStyle = "#f8fafc";
+          c.strokeStyle = "#dc2626";
+          c.lineWidth = Math.max(2.5, 4.5 * scale);
+          c.beginPath();
+          c.moveTo(cx - size, cy - size * 0.8);
+          c.lineTo(cx + size, cy - size * 0.8);
+          c.lineTo(cx, cy + size * 0.95);
+          c.closePath();
+          c.fill();
+          c.stroke();
+          c.fillStyle = "#0f172a";
+          c.font = `bold ${Math.max(7, Math.round(size * 0.4))}px system-ui, sans-serif`;
+          c.textAlign = "center";
+          c.fillText("CEDA", cx, cy - size * 0.12);
+          c.textAlign = "left";
+        } else if (kind === "turn_left" || kind === "turn_right") {
+          // Blue/Cyan mandatory turn sign
+          c.fillStyle = "#0284c7";
+          c.strokeStyle = "#f8fafc";
+          c.lineWidth = Math.max(1.8, 2.8 * scale);
+          c.beginPath();
+          c.arc(cx, cy, size, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          c.strokeStyle = "#ffffff";
+          c.lineWidth = Math.max(2.2, 4 * scale);
+          const dir = kind === "turn_right" ? 1 : -1;
+          c.beginPath();
+          c.moveTo(cx - dir * size * 0.25, cy + size * 0.42);
+          c.lineTo(cx - dir * size * 0.25, cy - size * 0.1);
+          c.lineTo(cx + dir * size * 0.42, cy - size * 0.1);
+          c.moveTo(cx + dir * size * 0.18, cy - size * 0.34);
+          c.lineTo(cx + dir * size * 0.44, cy - size * 0.1);
+          c.lineTo(cx + dir * size * 0.18, cy + size * 0.14);
+          c.stroke();
+        } else if (kind === "speed_limit_30") {
+          c.fillStyle = "#ffffff";
+          c.strokeStyle = "#dc2626";
+          c.lineWidth = Math.max(2.5, 4.5 * scale);
+          c.beginPath();
+          c.arc(cx, cy, size, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          c.fillStyle = "#0f172a";
+          c.font = `bold ${Math.max(10, Math.round(size * 0.85))}px ui-monospace, monospace`;
+          c.textAlign = "center";
+          c.fillText("30", cx, cy + size * 0.3);
+          c.textAlign = "left";
+        } else {
+          // Yellow warning diamond (pedestrian_crossing / animal_crossing)
+          c.fillStyle = "#facc15";
+          c.strokeStyle = "#0f172a";
+          c.lineWidth = Math.max(1.5, 2.5 * scale);
+          c.beginPath();
+          c.moveTo(cx, cy - size * 1.1);
+          c.lineTo(cx + size * 1.1, cy);
+          c.lineTo(cx, cy + size * 1.1);
+          c.lineTo(cx - size * 1.1, cy);
+          c.closePath();
+          c.fill();
+          c.stroke();
+          c.fillStyle = "#0f172a";
+          c.font = `bold ${Math.max(8, Math.round(size * 0.55))}px system-ui, sans-serif`;
+          c.textAlign = "center";
+          c.fillText(kind === "animal_crossing" ? "FAUNA" : "CRUCE", cx, cy + size * 0.18);
+          c.textAlign = "left";
+        }
+
+        // Vision detection tag above traffic sign
+        const dist = Number(sign.distanceM || 20);
+        const tag = `${String(sign.label || kind).toUpperCase()} ${dist.toFixed(0)}m`;
+        const tagW = Math.max(72, tag.length * 6.8 + 12);
+        c.fillStyle = "rgba(15, 23, 42, 0.88)";
+        roundRectPath(c, cx - tagW / 2, cy - size - 24, tagW, 16, 4);
+        c.fill();
+        c.strokeStyle = "#38bdf8";
+        c.lineWidth = 1.2;
+        c.stroke();
+        c.fillStyle = "#38bdf8";
+        c.font = "bold 9.5px ui-monospace, monospace";
+        c.textAlign = "center";
+        c.fillText(tag, cx, cy - size - 12);
+        c.textAlign = "left";
+      }
+
+      // --- Front Camera 60 FPS Continuous Loop ---
+      const canvas = document.getElementById("front-cam");
+      const ctx = canvas.getContext("2d");
+      const smoothCam = { steerDeg: 0, curveNear: 0, curveFar: 0, aEgo: 0, vEgo: 0 };
+
+      function drawFrontCamera(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - camState.lastAnimTs) / 1000));
+        camState.lastAnimTs = now;
+
+        // Exponential 60 FPS smoothing eliminates staircase jumps and road clipping during turns
+        const k = 1 - Math.exp(-10 * dt);
+        smoothCam.steerDeg += (camState.steerDeg - smoothCam.steerDeg) * k;
+        smoothCam.curveNear += (camState.curveNear - smoothCam.curveNear) * k;
+        smoothCam.curveFar += (camState.curveFar - smoothCam.curveFar) * k;
+        smoothCam.aEgo += (camState.aEgo - smoothCam.aEgo) * k;
+        smoothCam.vEgo += (camState.vEgo - smoothCam.vEgo) * k;
+
+        camState.roadOffset = (camState.roadOffset + smoothCam.vEgo * dt * 0.85) % 100000;
+
+        // Sync steering wheel & key cockpit metrics at continuous 60 FPS lockstep
+        const wheelEl = document.getElementById("steer-wheel");
+        if (wheelEl) wheelEl.setAttribute("transform", `rotate(${smoothCam.steerDeg.toFixed(1)} 60 60)`);
+        const hudSteer = document.getElementById("hud-steer-val");
+        if (hudSteer) {
+          const arrow = smoothCam.steerDeg > 2 ? "▶ " : smoothCam.steerDeg < -2 ? "◀ " : "";
+          hudSteer.textContent = `${arrow}${smoothCam.steerDeg.toFixed(1)}°`;
+        }
+        const hudSpeed = document.getElementById("hud-speed-val");
+        if (hudSpeed) hudSpeed.textContent = `${Math.round(smoothCam.vEgo * 3.6)} km/h`;
+
+        const w = canvas.width;
+        const h = canvas.height;
+        const isCity = camState.envMode === "city";
+        const horizonY = h * 0.43 - Math.max(-12, Math.min(12, smoothCam.aEgo * 1.8));
+        // Bounded tanh curvature guarantees road ALWAYS stays smoothly inside viewport with zero blackouts
+        const nearShift = Math.tanh(smoothCam.curveNear * 1.35 + smoothCam.steerDeg * 0.018) * (w * 0.24);
+        const farShift = Math.tanh(smoothCam.curveFar * 1.15) * (w * 0.16);
+
+        ctx.clearRect(0, 0, w, h);
+
+        if (camState.cameraImage) {
+          ctx.drawImage(camState.cameraImage, 0, 0, w, h);
+        } else {
+          const sky = ctx.createLinearGradient(0, 0, 0, horizonY);
+          sky.addColorStop(0, isCity ? "#071022" : "#050b18");
+          sky.addColorStop(0.65, isCity ? "#13294b" : "#0f2342");
+          sky.addColorStop(1, isCity ? "#1e3a5f" : "#1d4ed8");
+          ctx.fillStyle = sky;
+          ctx.fillRect(0, 0, w, horizonY + 2);
+
+          if (!isCity) {
+            ctx.fillStyle = "#0b1526";
+            ctx.beginPath();
+            ctx.moveTo(0, horizonY);
+            for (let x = 0; x <= w; x += 48) {
+              const ridge = Math.sin((x + nearShift * 0.14) * 0.014) * 15 + Math.cos(x * 0.032) * 8;
+              ctx.lineTo(x, horizonY - 10 - Math.abs(ridge));
+            }
+            ctx.lineTo(w, horizonY + 2);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          const gnd = ctx.createLinearGradient(0, horizonY, 0, h);
+          gnd.addColorStop(0, isCity ? "#111827" : "#091418");
+          gnd.addColorStop(1, "#070b12");
+          ctx.fillStyle = gnd;
+          ctx.fillRect(0, horizonY, w, h - horizonY);
+        }
+
+        function project(z, laneOffsetUnits) {
+          const persp = Math.pow(1 - z, 1.55);
+          const hillOffset = !isCity ? Math.sin(camState.roadOffset * 0.009 + z * 2.6) * 10 * z : 0;
+          const y = horizonY + (h - horizonY) * persp - hillOffset;
+          const halfRoadW = (w * (isCity ? 0.41 : 0.46)) * persp + 20 * (1 - persp);
+          const centerShift = nearShift * Math.pow(z, 1.48) + farShift * Math.pow(Math.max(0, z - 0.16), 2.1);
+          const cx = w * 0.5 + centerShift;
+          const x = cx + laneOffsetUnits * halfRoadW;
+          return { x, y, scale: persp, halfRoadW };
+        }
+
+        if (!camState.cameraImage) {
+          // Asphalt
+          const roadHalf = isCity ? 1.35 : 1.75;
+          ctx.beginPath();
+          const steps = 22;
+          for (let i = 0; i <= steps; i++) {
+            const p = project(i / steps, -roadHalf);
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          for (let i = steps; i >= 0; i--) {
+            const p = project(i / steps, roadHalf);
+            ctx.lineTo(p.x, p.y);
+          }
+          ctx.closePath();
+          const asphalt = ctx.createLinearGradient(0, horizonY, 0, h);
+          asphalt.addColorStop(0, "#172030");
+          asphalt.addColorStop(1, "#1e293b");
+          ctx.fillStyle = asphalt;
+          ctx.fill();
+
+          if (isCity) {
+            // Smoothly faded approaching cross-street intersection
+            if (camState.nextIntersectionDistM > 2 && camState.nextIntersectionDistM < 62) {
+              const cz = Math.min(0.88, Math.max(0.06, camState.nextIntersectionDistM / 70));
+              const cL = project(cz, -3.2);
+              const cR = project(cz, 3.2);
+              const bandH = Math.max(8, 30 * cL.scale);
+              const fade = Math.min(1, (62 - camState.nextIntersectionDistM) / 14) * Math.min(1, (camState.nextIntersectionDistM - 2) / 6);
+              ctx.save();
+              ctx.globalAlpha = Math.max(0, Math.min(1, fade));
+              ctx.fillStyle = "#1b2638";
+              ctx.beginPath();
+              ctx.moveTo(cL.x, cL.y - bandH * 0.5);
+              ctx.lineTo(cR.x, cR.y - bandH * 0.5);
+              ctx.lineTo(cR.x, cR.y + bandH * 0.5);
+              ctx.lineTo(cL.x, cL.y + bandH * 0.5);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+
+            // Varied city blocks (buildings + park trees)
+            const blockSpan = 0.2;
+            const phase = (camState.roadOffset * 0.022);
+            const isParkZone = /Parque|Plaza|Río/i.test(camState.streetName || "");
+            for (const side of [-1, 1]) {
+              for (let b = 0; b < 5; b++) {
+                const slot = Math.floor(phase / blockSpan) + b;
+                const z = ((b * blockSpan) - (phase % blockSpan) + 1) % 1;
+                if (z > 0.92 || z < 0.06) continue;
+                const p = project(z, side * 1.98);
+                const hash = Math.abs(Math.sin((slot + 1) * 12.9898 + side * 78.233));
+                if (isParkZone && hash > 0.45) {
+                  // Park trees along green blocks
+                  const trunkH = 26 * p.scale + 6;
+                  ctx.fillStyle = "#451a03";
+                  ctx.fillRect(p.x - 3 * p.scale, p.y - trunkH, Math.max(2, 6 * p.scale), trunkH);
+                  ctx.fillStyle = "#15803d";
+                  ctx.beginPath();
+                  ctx.arc(p.x, p.y - trunkH - 10 * p.scale, 18 * p.scale + 6, 0, Math.PI * 2);
+                  ctx.fill();
+                } else {
+                  const bw = (70 + hash * 48) * p.scale + 16;
+                  const bh = (110 + hash * 120) * p.scale + 24;
+                  const bx = side < 0 ? p.x - bw * 0.85 : p.x - bw * 0.15;
+                  const by = p.y - bh;
+                  ctx.fillStyle = hash > 0.65 ? "#131c2e" : "#0f172a";
+                  ctx.fillRect(bx, by, bw, bh);
+                  ctx.strokeStyle = "#1e293b";
+                  ctx.strokeRect(bx, by, bw, bh);
+                  ctx.fillStyle = hash > 0.5 ? "rgba(250, 204, 21, 0.25)" : "rgba(56, 189, 248, 0.18)";
+                  for (let wy = by + 10; wy < p.y - 14; wy += Math.max(8, 18 * p.scale)) {
+                    ctx.fillRect(bx + 6, wy, bw * 0.25, Math.max(3, 6 * p.scale));
+                    ctx.fillRect(bx + bw * 0.55, wy, bw * 0.25, Math.max(3, 6 * p.scale));
+                  }
+                }
+              }
+            }
+
+            // Crosswalk zebra stripes when redLight or pedestrian detected
+            if (camState.redLight || camState.detections.some((d) => d.kind === "pedestrian")) {
+              const pL = project(0.32, -1.2);
+              const pR = project(0.32, 1.2);
+              const stripeCount = 7;
+              ctx.fillStyle = "rgba(241, 245, 249, 0.72)";
+              for (let s = 0; s < stripeCount; s++) {
+                const t = s / stripeCount;
+                const sx = pL.x + (pR.x - pL.x) * (t + 0.03);
+                const sw = ((pR.x - pL.x) / stripeCount) * 0.55;
+                ctx.fillRect(sx, pL.y - 7, sw, 14);
+              }
+            }
+          } else {
+            // Highway metallic guardrails scrolling in perspective
+            for (const side of [-1, 1]) {
+              ctx.beginPath();
+              for (let i = 0; i <= steps; i++) {
+                const p = project(i / steps, side * 1.9);
+                if (i === 0) ctx.moveTo(p.x, p.y - 14 * p.scale);
+                else ctx.lineTo(p.x, p.y - 14 * p.scale);
+              }
+              ctx.strokeStyle = "rgba(148, 163, 184, 0.65)";
+              ctx.lineWidth = 3;
+              ctx.stroke();
+            }
+          }
+
+          // Road edges
+          for (const edgeOffset of [-roadHalf + 0.08, roadHalf - 0.08]) {
+            ctx.beginPath();
+            for (let i = 0; i <= steps; i++) {
+              const p = project(i / steps, edgeOffset);
+              if (i === 0) ctx.moveTo(p.x, p.y);
+              else ctx.lineTo(p.x, p.y);
+            }
+            ctx.strokeStyle = !isCity && edgeOffset < 0 ? "rgba(245, 158, 11, 0.75)" : "rgba(148, 163, 184, 0.6)";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+
+          // Animated dashed lane lines
+          const dashFreq = 12;
+          const laneDivs = isCity ? [0] : [-0.58, 0.58];
+          for (const laneX of laneDivs) {
+            for (let d = 0; d < dashFreq; d++) {
+              const z0 = ((d / dashFreq) - ((camState.roadOffset * 0.03) % (1 / dashFreq)) + 1) % 1;
+              const z1 = Math.min(0.98, z0 + 0.042);
+              if (z1 <= z0) continue;
+              const p0 = project(z0, laneX);
+              const p1 = project(z1, laneX);
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.strokeStyle = isCity ? "rgba(250, 204, 21, 0.75)" : "rgba(226, 232, 240, 0.78)";
+              ctx.lineWidth = Math.max(1.2, 5 * p0.scale);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Predicted OpenPilot Trajectory Path Carpet
+        const pathColor = camState.engaged ? (camState.redLight ? "239, 68, 68" : "34, 197, 94") : "245, 158, 11";
+        ctx.beginPath();
+        const pSteps = 20;
+        for (let i = 0; i <= pSteps; i++) {
+          const z = (i / pSteps) * 0.88;
+          const p = project(z, -0.34);
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        for (let i = pSteps; i >= 0; i--) {
+          const z = (i / pSteps) * 0.88;
+          const p = project(z, 0.34);
+          ctx.lineTo(p.x, p.y);
+        }
+        ctx.closePath();
+        const pathGrad = ctx.createLinearGradient(0, h, 0, horizonY);
+        pathGrad.addColorStop(0, `rgba(${pathColor}, 0.44)`);
+        pathGrad.addColorStop(1, `rgba(${pathColor}, 0.05)`);
+        ctx.fillStyle = pathGrad;
+        ctx.fill();
+
+        // Center trajectory line
+        ctx.beginPath();
+        for (let i = 0; i <= pSteps; i++) {
+          const z = (i / pSteps) * 0.88;
+          const p = project(z, 0);
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.strokeStyle = camState.engaged ? "rgba(56, 189, 248, 0.9)" : "rgba(245, 158, 11, 0.8)";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        const maxRange = isCity ? 70 : 115;
+
+        // Pavement markings for active traffic signs (STOP line / Turn arrow / Crosswalk)
+        const activeSigns = camState.trafficSigns || [];
+        const hasStopSign = activeSigns.some((s) => s.kind === "stop");
+        const hasPedSign = activeSigns.some((s) => s.kind === "pedestrian_crossing");
+        const turnSign = activeSigns.find((s) => s.kind === "turn_left" || s.kind === "turn_right");
+
+        if (!camState.cameraImage && (hasStopSign || camState.redLight)) {
+          const stopDist = activeSigns.find((s) => s.kind === "stop")?.distanceM ?? 14;
+          const sz = Math.min(0.85, Math.max(0.08, Number(stopDist) / maxRange));
+          const pL = project(sz, -1.1);
+          const pR = project(sz, 1.1);
+          ctx.strokeStyle = "rgba(248, 250, 252, 0.85)";
+          ctx.lineWidth = Math.max(3, 10 * pL.scale);
+          ctx.beginPath();
+          ctx.moveTo(pL.x, pL.y);
+          ctx.lineTo(pR.x, pR.y);
+          ctx.stroke();
+        }
+
+        if (!camState.cameraImage && hasPedSign) {
+          const pL = project(0.28, -1.2);
+          const pR = project(0.28, 1.2);
+          ctx.fillStyle = "rgba(241, 245, 249, 0.72)";
+          for (let s = 0; s < 7; s++) {
+            const sx = pL.x + (pR.x - pL.x) * (s / 7 + 0.03);
+            const sw = ((pR.x - pL.x) / 7) * 0.55;
+            ctx.fillRect(sx, pL.y - 7, sw, 14);
+          }
+        }
+
+        if (!camState.cameraImage && turnSign) {
+          const pA = project(0.25, 0);
+          ctx.save();
+          ctx.translate(pA.x, pA.y);
+          ctx.scale(Math.max(0.45, pA.scale), Math.max(0.45, pA.scale));
+          const dir = turnSign.kind === "turn_right" ? 1 : -1;
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(0, 18);
+          ctx.lineTo(0, -6);
+          ctx.lineTo(dir * 24, -6);
+          ctx.moveTo(dir * 14, -15);
+          ctx.lineTo(dir * 26, -6);
+          ctx.lineTo(dir * 14, 3);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Render Detected Objects (far -> near)
+        const detections = [...(camState.detections || [])].sort(
+          (a, b) => Number(b.distanceM || 40) - Number(a.distanceM || 40)
+        );
+        const animSec = now / 1000;
+
+        for (const obj of detections) {
+          const dist = Math.max(4, Math.min(maxRange, Number(obj.distanceM || 35)));
+          const latMeters = Number(obj.lateralOffsetM || 0);
+          const laneUnits = latMeters / 3.3;
+          const z = Math.min(0.95, Math.max(0.05, dist / maxRange));
+          const p = project(z, laneUnits);
+          const s = Math.max(0.14, p.scale);
+
+          if (obj.kind === "animal") {
+            drawRealisticDeer(ctx, p.x, p.y, s, animSec);
+            ctx.fillStyle = "rgba(220, 38, 38, 0.92)";
+            roundRectPath(ctx, p.x - 56, p.y - (58 * s + 40), 112, 16, 4);
+            ctx.fill();
+            ctx.fillStyle = "#fff";
+            ctx.font = "bold 10.5px ui-monospace, monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(`VENADO ${dist.toFixed(1)}m`, p.x, p.y - (58 * s + 28));
+            ctx.textAlign = "left";
+          } else if (obj.kind === "pedestrian") {
+            drawRealisticPedestrian(ctx, p.x, p.y, s, animSec, dist);
+          } else if (obj.kind === "cyclist") {
+            drawRealisticCyclist(ctx, p.x, p.y, s, dist);
+          } else {
+            drawRealisticVehicle(ctx, p.x, p.y, s, obj.kind || "sedan", dist, Boolean(obj.alert), camState.aEgo < -1.5, latMeters);
+          }
+        }
+
+        // Render Roadside 3D Traffic Signs (PARE, CEDA, GIRO, ZONA 30, CRUCE)
+        for (const sign of activeSigns) {
+          const dist = Math.max(4, Math.min(maxRange, Number(sign.distanceM || 20)));
+          const z = Math.min(0.92, Math.max(0.07, dist / maxRange));
+          const pSign = project(z, isCity ? 1.48 : 1.85);
+          const sSign = Math.max(0.18, pSign.scale);
+          drawRoadsideTrafficSign(ctx, pSign.x, pSign.y, sSign, sign);
+        }
+
+        // City Traffic Light HUD in upper center-right when active
+        if (isCity && camState.redLight) {
+          const tlX = w * 0.72;
+          const tlY = h * 0.2;
+          ctx.fillStyle = "#0f172a";
+          roundRectPath(ctx, tlX, tlY, 24, 62, 5);
+          ctx.fill();
+          ctx.strokeStyle = "#475569";
+          ctx.strokeRect(tlX, tlY, 24, 62);
+          ctx.fillStyle = "#ef4444";
+          ctx.beginPath(); ctx.arc(tlX + 12, tlY + 13, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#334155";
+          ctx.beginPath(); ctx.arc(tlX + 12, tlY + 31, 6, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(tlX + 12, tlY + 49, 6, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // Side Radar Warnings
+        if (camState.leftBlindspot) {
+          ctx.fillStyle = "rgba(245, 158, 11, 0.32)";
+          ctx.fillRect(0, h * 0.34, 18, h * 0.5);
+          ctx.fillStyle = "#fcd34d";
+          ctx.font = "bold 12px ui-monospace, monospace";
+          ctx.fillText("◀ RADAR IZQ", 24, h * 0.58);
+        }
+        if (camState.rightBlindspot) {
+          ctx.fillStyle = "rgba(245, 158, 11, 0.32)";
+          ctx.fillRect(w - 18, h * 0.34, 18, h * 0.5);
+          ctx.fillStyle = "#fcd34d";
+          ctx.font = "bold 12px ui-monospace, monospace";
+          ctx.fillText("RADAR DER ▶", w - 115, h * 0.58);
+        }
+
+        // Top-left Speed + Limit Sign
+        ctx.fillStyle = "rgba(7, 11, 20, 0.78)";
+        roundRectPath(ctx, 14, 14, 134, 66, 8);
+        ctx.fill();
+        ctx.strokeStyle = camState.engaged ? "#22c55e" : "#475569";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = "bold 30px ui-monospace, monospace";
+        ctx.fillText(String(Math.round(camState.vEgo * 3.6)), 24, 52);
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "bold 12px system-ui, sans-serif";
+        ctx.fillText("KM/H", 88, 52);
+        ctx.fillStyle = camState.engaged ? "#4ade80" : "#fbbf24";
+        ctx.fillText(camState.engaged ? "OPENPILOT ON" : "STANDBY", 24, 70);
+
+        // Speed Limit circle sign (reflects active ZONA 30 / 50 / 110)
+        ctx.fillStyle = "#f8fafc";
+        ctx.beginPath(); ctx.arc(176, 46, 22, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 14px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(String(camState.speedLimitKmh || (isCity ? 50 : 110)), 176, 51);
+        ctx.textAlign = "left";
+
+        // Blinking Turn Signal Indicators in HUD
+        const blinkOn = Math.floor(now / 360) % 2 === 0;
+        if (camState.turnSignal === "left" && blinkOn) {
+          ctx.fillStyle = "#22c55e";
+          ctx.font = "bold 22px system-ui, sans-serif";
+          ctx.fillText("◀", 210, 54);
+        } else if (camState.turnSignal === "right" && blinkOn) {
+          ctx.fillStyle = "#22c55e";
+          ctx.font = "bold 22px system-ui, sans-serif";
+          ctx.fillText("▶", 212, 54);
+        }
+
+        // Top-right sensor summary
+        ctx.fillStyle = "rgba(7, 11, 20, 0.78)";
+        roundRectPath(ctx, w - 256, 14, 242, 54, 8);
+        ctx.fill();
+        ctx.strokeStyle = "#24344f";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = "#38bdf8";
+        ctx.font = "bold 11px ui-monospace, monospace";
+        ctx.fillText(`${isCity ? "CIUDAD" : "AUTOPISTA"} · ${camState.streetName}`, w - 246, 34);
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(`STEER ${camState.steerDeg.toFixed(1)}°  ACCEL ${camState.aEgo.toFixed(2)}m/s²`, w - 246, 54);
+
+        // Top-center active warning banner
+        let bannerText = null;
+        let bannerBg = "rgba(220, 38, 38, 0.92)";
+        if (camState.detections.some((d) => d.kind === "animal")) {
+          bannerText = "⚠ FAUNA / VENADO EN VÍA — FRENADO DE EMERGENCIA";
+        } else if (camState.detections.some((d) => d.kind === "pedestrian")) {
+          bannerText = "⚠ PEATÓN CRUZANDO — FRENADO ACTIVO";
+        } else if (camState.redLight) {
+          bannerText = "🛑 SEMÁFORO EN ROJO — DETENIENDO VEHÍCULO";
+        } else if (camState.slowingReason) {
+          bannerText = `↪ ${camState.slowingReason}`;
+          bannerBg = "rgba(180, 83, 9, 0.92)";
+        }
+
+        if (bannerText) {
+          ctx.fillStyle = bannerBg;
+          roundRectPath(ctx, w * 0.5 - 195, 16, 390, 32, 6);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 12.5px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(bannerText, w * 0.5, 36);
+          ctx.textAlign = "left";
+        }
+
+        requestAnimationFrame(drawFrontCamera);
+      }
+
+      requestAnimationFrame(drawFrontCamera);
+
+      // --- Interactive Route Map Renderer ---
+      const mapCanvas = document.getElementById("route-map");
+      const mCtx = mapCanvas.getContext("2d");
+
+      function drawRouteMap() {
+        mCtx.clearRect(0, 0, MAP_W, MAP_H);
+        mCtx.fillStyle = "#070d19";
+        mCtx.fillRect(0, 0, MAP_W, MAP_H);
+
+        // Organic Urban District & Green Parks + River (scaled to MAP_SY)
+        mCtx.fillStyle = "rgba(30, 41, 59, 0.36)";
+        mCtx.beginPath();
+        mCtx.moveTo(92, 74 * MAP_SY);
+        mCtx.lineTo(436, 76 * MAP_SY);
+        mCtx.lineTo(444, 246 * MAP_SY);
+        mCtx.lineTo(106, 266 * MAP_SY);
+        mCtx.closePath();
+        mCtx.fill();
+
+        // Parks (Plaza Norte / Barrio Parque)
+        mCtx.fillStyle = "rgba(21, 128, 61, 0.25)";
+        mCtx.beginPath(); mCtx.ellipse(146, 134 * MAP_SY, 34, 28 * MAP_SY, 0.2, 0, Math.PI * 2); mCtx.fill();
+        mCtx.beginPath(); mCtx.ellipse(294, 232 * MAP_SY, 32, 18 * MAP_SY, -0.2, 0, Math.PI * 2); mCtx.fill();
+
+        // Winding River near Paseo del Río & Puente Sur
+        mCtx.strokeStyle = "rgba(14, 165, 233, 0.25)";
+        mCtx.lineWidth = 8;
+        mCtx.beginPath();
+        mCtx.moveTo(110, 294 * MAP_SY);
+        mCtx.bezierCurveTo(210, 248 * MAP_SY, 285, 272 * MAP_SY, 418, 246 * MAP_SY);
+        mCtx.stroke();
+
+        // Central Roundabout Island
+        mCtx.fillStyle = "#0f291e";
+        mCtx.strokeStyle = "rgba(34, 197, 94, 0.45)";
+        mCtx.lineWidth = 1.5;
+        mCtx.beginPath();
+        mCtx.ellipse(252, 155 * MAP_SY, 15, 15 * MAP_SY, 0, 0, Math.PI * 2);
+        mCtx.fill();
+        mCtx.stroke();
+
+        // Curved Road Network Edges
+        for (const [u, v, opts] of rawRoadSegments) {
+          const a = nodes[u];
+          const b = nodes[v];
+          const isHwyEdge = a.isHighway && b.isHighway;
+          mCtx.beginPath();
+          mCtx.moveTo(a.x, a.y);
+          if (opts.ctrl && opts.ctrl2) {
+            mCtx.bezierCurveTo(opts.ctrl[0], opts.ctrl[1], opts.ctrl2[0], opts.ctrl2[1], b.x, b.y);
+          } else if (opts.ctrl) {
+            mCtx.quadraticCurveTo(opts.ctrl[0], opts.ctrl[1], b.x, b.y);
+          } else {
+            mCtx.lineTo(b.x, b.y);
+          }
+          mCtx.strokeStyle = isHwyEdge ? "#334155" : "#1e293b";
+          mCtx.lineWidth = isHwyEdge ? 6.5 : 4.5;
+          mCtx.lineCap = "round";
+          mCtx.stroke();
+        }
+
+        // Landmark labels
+        mCtx.fillStyle = "rgba(148, 163, 184, 0.6)";
+        mCtx.font = "600 9px ui-monospace, monospace";
+        const labelNodes = [1, 4, 10, 12, 15, 18, 20, 21, 23];
+        for (const id of labelNodes) {
+          const n = nodes[id];
+          mCtx.fillText(n.label, n.x + 6, n.y - 5);
+        }
+
+        // Active Curved Route Polyline
+        if (routeState.polyline.length > 1) {
+          mCtx.beginPath();
+          routeState.polyline.forEach((p, idx) => {
+            if (idx === 0) mCtx.moveTo(p.x, p.y);
+            else mCtx.lineTo(p.x, p.y);
+          });
+          mCtx.strokeStyle = "rgba(56, 189, 248, 0.9)";
+          mCtx.lineWidth = 4.2;
+          mCtx.lineCap = "round";
+          mCtx.lineJoin = "round";
+          mCtx.stroke();
+        }
+
+        // Intersections
+        for (const n of nodes) {
+          mCtx.fillStyle = n.role === "school" ? "#f59e0b" : n.role === "hospital" ? "#f43f5e" : n.isHighway ? "#64748b" : "#334155";
+          mCtx.beginPath();
+          mCtx.arc(n.x, n.y, 3.8, 0, Math.PI * 2);
+          mCtx.fill();
+        }
+
+        // Origin A marker
+        const orig = nodes[routeState.originId];
+        mCtx.fillStyle = "#22c55e";
+        mCtx.beginPath(); mCtx.arc(orig.x, orig.y, 9, 0, Math.PI * 2); mCtx.fill();
+        mCtx.fillStyle = "#052e16";
+        mCtx.font = "bold 10px ui-monospace, monospace";
+        mCtx.textAlign = "center";
+        mCtx.fillText("A", orig.x, orig.y + 3.5);
+
+        // Destination B marker
+        const dst = nodes[routeState.destId];
+        mCtx.fillStyle = "#ef4444";
+        mCtx.beginPath(); mCtx.arc(dst.x, dst.y, 9, 0, Math.PI * 2); mCtx.fill();
+        mCtx.fillStyle = "#fff";
+        mCtx.fillText("B", dst.x, dst.y + 3.5);
+        mCtx.textAlign = "left";
+
+        // Moving Ego Vehicle arrow
+        mCtx.save();
+        mCtx.translate(routeState.egoX, routeState.egoY);
+        mCtx.rotate(routeState.egoHeading);
+        mCtx.fillStyle = "#38bdf8";
+        mCtx.strokeStyle = "#ffffff";
+        mCtx.lineWidth = 1.5;
+        mCtx.beginPath();
+        mCtx.moveTo(10, 0);
+        mCtx.lineTo(-7, -6);
+        mCtx.lineTo(-4, 0);
+        mCtx.lineTo(-7, 6);
+        mCtx.closePath();
+        mCtx.fill();
+        mCtx.stroke();
+        mCtx.restore();
+
+        requestAnimationFrame(drawRouteMap);
+      }
+
+      requestAnimationFrame(drawRouteMap);
+
+      mapCanvas.addEventListener("click", (ev) => {
+        const rect = mapCanvas.getBoundingClientRect();
+        const mx = ((ev.clientX - rect.left) / rect.width) * MAP_W;
+        const my = ((ev.clientY - rect.top) / rect.height) * MAP_H;
+        let closestId = 0;
+        let bestD = Infinity;
+        for (const n of nodes) {
+          const d = Math.hypot(n.x - mx, n.y - my);
+          if (d < bestD) {
+            bestD = d;
+            closestId = n.id;
+          }
+        }
+        routeState.waypoints = [];
+        if (routeState.pickTarget === "origin") {
+          routeState.originId = closestId;
+          if (routeState.originId === routeState.destId) {
+            routeState.destId = (closestId + 7) % nodes.length;
+          }
+          routeState.pickTarget = "dest";
+          document.getElementById("btn-pick-mode").textContent = "Clic define: Destino B";
+        } else {
+          routeState.destId = closestId;
+          if (routeState.destId === routeState.originId) {
+            routeState.originId = (closestId + 3) % nodes.length;
+          }
+        }
+        rebuildRoute(true);
+        if (!routeState.driving) {
+          startRouteDriving();
+        }
+      });
+
+      document.getElementById("btn-pick-mode").addEventListener("click", () => {
+        routeState.pickTarget = routeState.pickTarget === "dest" ? "origin" : "dest";
+        document.getElementById("btn-pick-mode").textContent =
+          routeState.pickTarget === "origin" ? "Clic define: Origen A" : "Clic define: Destino B";
+      });
+
+      document.getElementById("btn-preset-city").addEventListener("click", () => {
+        setEnvMode("city");
+        routeState.originId = 20;
+        routeState.waypoints = [10, 18];
+        routeState.destId = 23;
+        rebuildRoute(true);
+        startRouteDriving();
+      });
+
+      document.getElementById("btn-preset-hwy").addEventListener("click", () => {
+        setEnvMode("highway");
+        routeState.originId = 0;
+        routeState.waypoints = [3, 6];
+        routeState.destId = 8;
+        rebuildRoute(true);
+        startRouteDriving();
+      });
+
+      document.getElementById("btn-preset-random").addEventListener("click", () => {
+        const pool = camState.envMode === "highway"
+          ? [0, 1, 2, 3, 4, 5, 6, 7, 8]
+          : [9, 10, 11, 12, 13, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25];
+        const pick = () => pool[Math.floor(Math.random() * pool.length)];
+        const o = pick();
+        let w = pick();
+        while (w === o) w = pick();
+        let d = pick();
+        while (d === o || d === w) d = pick();
+        routeState.originId = o;
+        routeState.waypoints = [w];
+        routeState.destId = d;
+        rebuildRoute(true);
+        startRouteDriving();
+      });
+
+      function stopSimLoop() {
+        if (simTimer) {
+          clearInterval(simTimer);
+          simTimer = null;
+        }
+        routeState.driving = false;
+      }
+
+      async function maybePostFrameToHub(frame) {
+        if (!document.getElementById("chk-stream-backend").checked) return;
+        const now = Date.now();
+        if (now - lastHubPostAt < 250) return;
+        lastHubPostAt = now;
+        try {
+          await fetch(currentBase() + "/api/telemetry", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(frame),
+          });
+        } catch (_) {}
+      }
+
+      let dynamicEncounter = null;
+
+      function startRouteDriving() {
+        stopSimLoop();
+        if (routeState.arrived || routeState.progressMeters >= routeState.totalMeters - 2) {
+          rebuildRoute(true);
+        }
+        routeState.driving = true;
+        dynamicEncounter = null;
+        const dt = 0.1;
+
+        simTimer = setInterval(() => {
+          simTick += 1;
+          const now = Date.now();
+          const manual = camState.manualEvent && camState.manualEvent.expiresAt > now ? camState.manualEvent : null;
+
+          const curSample = sampleRouteAt(routeState.progressMeters);
+          const nearAhead = sampleRouteAt(routeState.progressMeters + 12);
+          const midAhead = sampleRouteAt(routeState.progressMeters + 26);
+          const farAhead = sampleRouteAt(routeState.progressMeters + 44);
+
+          const headingErrNear = wrapAngle(nearAhead.heading - curSample.heading);
+          const headingErrMid = wrapAngle(midAhead.heading - curSample.heading);
+          const headingErrFar = wrapAngle(farAhead.heading - midAhead.heading);
+          const maxTurnAhead = Math.max(Math.abs(headingErrNear), Math.abs(headingErrMid), Math.abs(headingErrFar) * 0.7);
+          const remMeters = Math.max(0, routeState.totalMeters - routeState.progressMeters);
+
+          // Find distance to next map intersection along route
+          let nextIntersectionDistM = 99;
+          for (const ns of routeState.nodeStops) {
+            if (ns.s > routeState.progressMeters + 2) {
+              nextIntersectionDistM = ns.s - routeState.progressMeters;
+              break;
+            }
+          }
+
+          let speedLimitKmh = camState.envMode === "highway" ? 110 : 50;
+          const baseCruise = camState.envMode === "highway" ? 27.5 : 12.6;
+
+          let targetSpeed = baseCruise;
+          let reason = "";
+          let redLight = false;
+          let turnSignal = "none";
+          const trafficSigns = [];
+
+          // 1. Physics-based curve deceleration + turn signals on curved blocks & roundabouts
+          if (maxTurnAhead > 0.16) {
+            const turnFactor = Math.min(1, maxTurnAhead / 1.15);
+            const dir = (Math.abs(headingErrMid) >= Math.abs(headingErrNear) ? headingErrMid : headingErrNear) >= 0 ? "right" : "left";
+            turnSignal = dir;
+            targetSpeed = Math.min(targetSpeed, baseCruise * (1 - 0.64 * turnFactor));
+            if (maxTurnAhead > 0.28) {
+              reason = dir === "right"
+                ? `CURVA / DOBLAR DER (${Math.round(targetSpeed * 3.6)} km/h)`
+                : `CURVA / DOBLAR IZQ (${Math.round(targetSpeed * 3.6)} km/h)`;
+              trafficSigns.push({
+                id: "route-turn-sign",
+                kind: dir === "right" ? "turn_right" : "turn_left",
+                distanceM: Number(Math.max(8, Math.min(26, nextIntersectionDistM)).toFixed(1)),
+                label: dir === "right" ? "DOBLAR DER" : "DOBLAR IZQ",
+              });
+            }
+          }
+
+          // 2. Clean deceleration to stop at Destination B
+          if (remMeters < 34) {
+            const stopSpeed = Math.max(0, (remMeters / 34) * baseCruise * 0.72);
+            targetSpeed = Math.min(targetSpeed, stopSpeed);
+            reason = `LLEGANDO A ${nodes[routeState.destId].label.toUpperCase()} (${Math.round(remMeters)} m)`;
+          }
+
+          // 3. Landmark-driven milestones along actual route intersections (non-predictable!)
+          for (const m of routeState.milestones) {
+            const dToNode = m.s - routeState.progressMeters;
+            if (!m.triggered && dToNode <= 28 && dToNode >= -4) {
+              m.triggered = true;
+              const dur = m.kind === "stop" || m.kind === "redlight" ? 4400 : 4000;
+              dynamicEncounter = { kind: m.kind, startedAt: now, expiresAt: now + dur, place: m.label };
+              break;
+            }
+          }
+
+          // Occasional ambient encounter on open road segments so drives aren't repetitive
+          if (!manual && (!dynamicEncounter || dynamicEncounter.expiresAt <= now) && remMeters > 45 && Math.random() < 0.015) {
+            const kinds = camState.envMode === "highway" ? ["left", "right", "animal"] : ["left", "right", "cyclist"];
+            const rk = kinds[Math.floor(Math.random() * kinds.length)];
+            dynamicEncounter = { kind: rk, startedAt: now, expiresAt: now + 3600, place: curSample.streetName };
+          }
+
+          const activeEv = manual || (dynamicEncounter && dynamicEncounter.expiresAt > now ? dynamicEncounter : null);
+          const evKind = activeEv ? activeEv.kind : null;
+
+          const leadKinds = camState.envMode === "highway" ? ["suv", "truck", "sedan"] : ["sedan", "suv"];
+          const leadKind = leadKinds[Math.floor(routeState.progressMeters / 160) % leadKinds.length];
+          const leadDist = Number((
+            (camState.envMode === "highway" ? 42 : 22) + 7 * Math.sin(simTick * 0.065 + 0.8 * Math.cos(simTick * 0.02))
+          ).toFixed(2));
+          const detections = [
+            {
+              id: "lead-main",
+              kind: leadKind,
+              distanceM: leadDist,
+              lateralOffsetM: Number((0.28 * Math.sin(simTick * 0.09)).toFixed(2)),
+              alert: leadDist < 17,
+            },
+          ];
+
+          if (evKind === "school30") {
+            speedLimitKmh = 30;
+            targetSpeed = Math.min(targetSpeed, 8.0);
+            reason = `ZONA ESCOLAR 30 — ${activeEv.place || "REDUCIENDO"}`;
+            trafficSigns.push({ id: "sign-30", kind: "speed_limit_30", distanceM: 22, label: "ZONA 30" });
+          }
+
+          if (evKind === "yield") {
+            const p = Math.min(1, (now - activeEv.startedAt) / 4000);
+            targetSpeed = Math.min(targetSpeed, 4.6);
+            reason = `CEDA EL PASO (${activeEv.place || "ROTONDA"})`;
+            trafficSigns.push({
+              id: "sign-yield",
+              kind: "yield",
+              distanceM: Number(Math.max(4, 24 - 20 * p).toFixed(1)),
+              label: "CEDA EL PASO",
+            });
+          }
+
+          if (evKind === "stop") {
+            const p = Math.min(1, (now - activeEv.startedAt) / 4400);
+            trafficSigns.push({
+              id: "sign-stop",
+              kind: "stop",
+              distanceM: Number(Math.max(3, 24 - p * 22).toFixed(1)),
+              label: "PARE",
+            });
+            if (p < 0.72) {
+              targetSpeed = p > 0.34 ? 0 : Math.min(targetSpeed, 4.0);
+              reason = p > 0.34 ? `DETENIDO EN PARE (${activeEv.place || "0 km/h"})` : "SEÑAL PARE — FRENANDO";
+            } else {
+              reason = "PARE CUMPLIDO — AVANZANDO";
+            }
+          }
+
+          if (evKind === "pedestrian") {
+            const p = Math.min(1, (now - activeEv.startedAt) / 4000);
+            speedLimitKmh = 30;
+            targetSpeed = Math.min(targetSpeed, 0.7);
+            reason = `CRUCE PEATONAL (${activeEv.place || "FRENANDO"})`;
+            trafficSigns.push({
+              id: "sign-ped",
+              kind: "pedestrian_crossing",
+              distanceM: Number(Math.max(5, 22 - p * 14).toFixed(1)),
+              label: "CRUCE PEATONAL",
+            });
+            detections.push({
+              id: "ped-1",
+              kind: "pedestrian",
+              distanceM: Number((13.5 - 3.0 * Math.sin(p * Math.PI)).toFixed(2)),
+              lateralOffsetM: Number((-3.2 + 6.4 * p).toFixed(2)),
+              alert: true,
+            });
+          }
+
+          if (evKind === "animal") {
+            const p = Math.min(1, (now - activeEv.startedAt) / 4000);
+            targetSpeed = Math.min(targetSpeed, 5.2);
+            reason = "FAUNA EN CURVA — FRENADO DE EMERGENCIA";
+            trafficSigns.push({
+              id: "sign-deer",
+              kind: "animal_crossing",
+              distanceM: Number(Math.max(8, 36 - p * 24).toFixed(1)),
+              label: "FAUNA SILVESTRE",
+            });
+            detections.push({
+              id: "deer-1",
+              kind: "animal",
+              distanceM: Number((25.0 - 4.5 * Math.sin(p * Math.PI)).toFixed(2)),
+              lateralOffsetM: Number((-4.0 + 8.0 * p).toFixed(2)),
+              alert: true,
+            });
+          }
+
+          if (evKind === "redlight") {
+            redLight = true;
+            targetSpeed = 0;
+            reason = `SEMÁFORO EN ROJO (${activeEv.place || "DETENIDO"})`;
+          }
+
+          const leftActive = evKind === "left";
+          const rightActive = evKind === "right" || evKind === "cyclist";
+
+          if (leftActive) {
+            const p = Math.min(1, (now - activeEv.startedAt) / 3600);
+            detections.push({
+              id: "side-l",
+              kind: camState.envMode === "highway" ? "truck" : "suv",
+              distanceM: Number((8.0 + 20.0 * p).toFixed(2)),
+              lateralOffsetM: -3.5,
+              alert: p < 0.45,
+            });
+          }
+
+          if (rightActive) {
+            const p = Math.min(1, (now - activeEv.startedAt) / 3600);
+            detections.push({
+              id: "side-r",
+              kind: evKind === "cyclist" || camState.envMode === "city" ? "cyclist" : "sedan",
+              distanceM: Number((22.0 - 12.0 * p).toFixed(2)),
+              lateralOffsetM: evKind === "cyclist" || camState.envMode === "city" ? 2.1 : 3.5,
+              alert: p > 0.5,
+            });
+          }
+
+          // Smooth longitudinal acceleration controller
+          const speedDiff = targetSpeed - camState.vEgo;
+          const accelCmd = Math.max(-4.5, Math.min(2.6, speedDiff * 1.4));
+          const nextSpeed = Math.max(0, camState.vEgo + accelCmd * dt);
+          routeState.progressMeters = Math.min(routeState.totalMeters, routeState.progressMeters + nextSpeed * dt);
+
+          const nextPos = sampleRouteAt(routeState.progressMeters);
+          routeState.egoX = nextPos.x;
+          routeState.egoY = nextPos.y;
+          routeState.egoHeading = nextPos.heading;
+
+          const steerDeg = Math.max(-48, Math.min(48, (headingErrNear * 180 / Math.PI) * 1.25));
+          const curv = Number((steerDeg * 0.00055).toFixed(6));
+
+          if (routeState.progressMeters >= routeState.totalMeters - 1.5) {
+            routeState.arrived = true;
+            routeState.driving = false;
+            stopSimLoop();
+            camState.slowingReason = "";
+            renderFrame({
+              vEgo: 0,
+              aEgo: 0,
+              steeringAngleDeg: 0,
+              laneCurvature: 0,
+              curveNear: 0,
+              curveFar: 0,
+              engaged: false,
+              source: "route-arrived",
+              streetName: nodes[routeState.destId].label,
+              nextIntersectionDistM: 99,
+              mode: camState.envMode,
+              speedLimitKmh,
+              turnSignal: "none",
+              leadDistance: leadDist,
+              detections,
+              trafficSigns: [],
+              redLight: false,
+              slowingReason: "",
+            });
+            updateRouteSummary();
+            return;
+          }
+
+          camState.slowingReason = reason;
+          const frame = {
+            vEgo: Number(nextSpeed.toFixed(3)),
+            aEgo: Number(accelCmd.toFixed(3)),
+            steeringAngleDeg: Number(steerDeg.toFixed(2)),
+            laneCurvature: curv,
+            curveNear: Number(headingErrMid.toFixed(4)),
+            curveFar: Number(headingErrFar.toFixed(4)),
+            engaged: true,
+            source: `route-${camState.envMode}`,
+            streetName: curSample.streetName,
+            nextIntersectionDistM: Number(nextIntersectionDistM.toFixed(1)),
+            mode: camState.envMode,
+            speedLimitKmh,
+            turnSignal,
+            leadDistance: leadDist,
+            leadDistanceM: leadDist,
+            leftBlindspot: leftActive,
+            rightBlindspot: rightActive,
+            redLight,
+            slowingReason: reason,
+            detections,
+            trafficSigns,
+          };
+          renderFrame(frame);
+          updateRouteSummary();
+          maybePostFrameToHub(frame);
+        }, 100);
+      }
+
+      async function triggerSensorEvent(kind) {
+        const now = Date.now();
+        camState.manualEvent = { kind, startedAt: now, expiresAt: now + 4500 };
+        if (kind === "animal" && camState.envMode !== "highway") {
+          setEnvMode("highway");
+        }
+        if (["pedestrian", "redlight", "stop", "yield", "school30"].includes(kind) && camState.envMode !== "city") {
+          setEnvMode("city");
+        }
+        if (!simTimer) {
+          startRouteDriving();
         }
       }
 
-      async function probeNode(node) {
+      async function probeNode(name, url) {
         const row = document.createElement("div");
         row.className = "node-row";
         const left = document.createElement("span");
-        left.textContent = node.name;
+        left.textContent = name;
         const badge = document.createElement("span");
         badge.className = "pill";
         badge.textContent = "Checking...";
         row.appendChild(left);
         row.appendChild(badge);
         try {
-          const res = await fetch(node.url + "/health", { mode: "cors" });
+          const res = await fetch(url + "/health", { mode: "cors" });
           if (res.ok) {
             const data = await res.json();
             badge.textContent = "Online · WS " + (data.websocket_clients ?? 0);
@@ -236,39 +2440,133 @@
             badge.textContent = "HTTP " + res.status;
           }
         } catch (_) {
-          badge.textContent = "Sin desplegar / Dormido";
+          badge.textContent = "Offline / Dormido";
         }
         return row;
       }
 
-      async function refreshNodes() {
+      async function refreshHealth() {
+        updateWsUrls();
+        const base = currentBase();
         const list = document.getElementById("nodes-list");
         list.textContent = "";
-        const nodes = [...DEFAULT_NODES];
-        const custom = currentBase();
-        if (custom && !nodes.some((n) => n.url === custom)) {
-          nodes.unshift({ name: "Hub Personalizado", url: custom });
+
+        const nodesToProbe = [{ name: "Render Backend", url: RENDER_DEFAULT }];
+        if (!isStaticHost && window.location.origin !== RENDER_DEFAULT) {
+          nodesToProbe.unshift({ name: "Servidor Actual", url: window.location.origin });
         }
-        for (const n of nodes) {
-          list.appendChild(await probeNode(n));
+        if (base && !nodesToProbe.some((n) => n.url === base)) {
+          nodesToProbe.unshift({ name: "Hub Activo", url: base });
         }
+
+        for (const n of nodesToProbe) {
+          list.appendChild(await probeNode(n.name, n.url));
+        }
+
         try {
-          const res = await fetch(custom + "/health", { mode: "cors" });
+          const res = await fetch(base + "/health", { mode: "cors" });
           if (!res.ok) throw new Error("HTTP " + res.status);
           const data = await res.json();
-          document.getElementById("active-health").textContent = "Backend OK · " + (data.os || "Cloud");
+          document.getElementById("active-health").textContent = "OK · " + (data.os || "Cloud");
+          document.getElementById("m-os").textContent = (data.os || "?") + " / " + (data.arch || "?");
+          document.getElementById("m-disk-ram").textContent =
+            (data.disk?.free_gb ?? "?") + " GB / " + (data.ram?.total_gb ?? "?") + " GB";
+          const gpuCount = data.gpu?.gpus?.length || 0;
+          document.getElementById("m-gpu").textContent = gpuCount > 0 ? data.gpu.gpus[0].name : "CPU";
+          document.getElementById("m-ws-clients").textContent = String(data.websocket_clients ?? 0);
+          document.getElementById("op-dir-text").textContent = "OPENPILOT_DIR: " + (data.openpilot_dir || "--");
+          const opPill = document.getElementById("op-pill");
+          opPill.textContent = data.openpilot_present ? "Cloned" : "Not Cloned";
+          opPill.style.color = data.openpilot_present ? "#86efac" : "#fcd34d";
+          document.getElementById("btn-clone").disabled = !data.clone_state?.allow_runtime_clone;
+          if (data.clone_state?.last_status) {
+            document.getElementById("clone-status-msg").textContent =
+              "Clone [" + (data.clone_state.mode || "-") + "]: " + data.clone_state.last_status;
+          }
         } catch (_) {
-          document.getElementById("active-health").textContent = "Backend inactivo (usa Demo Local o despliega Render/Koyeb)";
+          document.getElementById("active-health").textContent = "Backend inactivo (usa Conducir Ruta)";
         }
       }
 
+      function renderCars() {
+        const container = document.getElementById("cars-container");
+        container.textContent = "";
+        if (!allCarsData) return;
+
+        if (!allCarsData.cloned || !allCarsData.opendbc_present) {
+          const p = document.createElement("div");
+          p.className = "muted";
+          p.textContent = allCarsData.message || "OpenPilot opendbc no clonado aún.";
+          container.appendChild(p);
+          return;
+        }
+
+        const q = document.getElementById("car-search").value.trim().toLowerCase();
+        const brands = Object.keys(allCarsData.brands || {}).sort();
+        let shown = 0;
+
+        for (const brand of brands) {
+          const models = allCarsData.brands[brand] || [];
+          const filtered = q
+            ? (brand.includes(q) ? models : models.filter((m) => m.toLowerCase().includes(q)))
+            : models;
+          if (!filtered.length) continue;
+          shown += filtered.length;
+
+          const grp = document.createElement("div");
+          grp.className = "brand-group";
+          const title = document.createElement("div");
+          title.className = "brand-title";
+          title.textContent = brand + " (" + filtered.length + ")";
+          const list = document.createElement("div");
+          list.textContent = filtered.slice(0, 30).join(" · ") + (filtered.length > 30 ? " ..." : "");
+          grp.appendChild(title);
+          grp.appendChild(list);
+          container.appendChild(grp);
+        }
+
+        if (shown === 0) {
+          const empty = document.createElement("div");
+          empty.className = "muted";
+          empty.textContent = "Sin vehículos coincidentes.";
+          container.appendChild(empty);
+        }
+      }
+
+      async function loadCars() {
+        try {
+          const res = await fetch(currentBase() + "/api/cars", { mode: "cors" });
+          allCarsData = await res.json();
+          document.getElementById("cars-summary").textContent = allCarsData.opendbc_present
+            ? (allCarsData.total_models + " modelos / " + allCarsData.total_brands + " marcas")
+            : "0 modelos";
+          renderCars();
+        } catch (_) {
+          document.getElementById("cars-summary").textContent = "Error /api/cars";
+        }
+      }
+
+      async function loadLatestTelemetry() {
+        try {
+          const res = await fetch(currentBase() + "/api/telemetry/latest", { mode: "cors" });
+          const data = await res.json();
+          if (data.latest) renderFrame(data.latest);
+        } catch (_) {}
+      }
+
       function connectWs() {
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
         if (ws) {
-          try { ws.close(); } catch (_) {}
+          try { ws.onclose = null; ws.close(); } catch (_) {}
         }
         const base = currentBase();
         if (!base) return;
         localStorage.setItem("teslangel_hub_url", base);
+        updateWsUrls();
+
         const wsUrl = base.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:") + "/ws/telemetry?role=subscriber";
         const dot = document.getElementById("ws-dot");
         const st = document.getElementById("ws-status");
@@ -278,19 +2576,20 @@
         try {
           ws = new WebSocket(wsUrl);
           ws.onopen = () => {
-            stopLocalDemo();
             dot.className = "dot ok";
-            st.textContent = "WS: Conectado";
+            st.textContent = "WS: Live";
+            refreshHealth();
           };
           ws.onmessage = (ev) => {
             try {
               const f = JSON.parse(ev.data);
-              if (f && f.vEgo !== undefined) renderFrame(f);
+              if (f && f.vEgo !== undefined && !routeState.driving) renderFrame(f);
             } catch (_) {}
           };
           ws.onclose = () => {
             dot.className = "dot err";
-            st.textContent = "WS: Sin backend activo";
+            st.textContent = "WS: Desconectado";
+            reconnectTimer = setTimeout(connectWs, 3500);
           };
         } catch (_) {
           dot.className = "dot err";
@@ -299,51 +2598,111 @@
       }
 
       document.getElementById("btn-connect").addEventListener("click", () => {
-        refreshNodes();
+        refreshHealth();
+        loadCars();
+        loadLatestTelemetry();
         connectWs();
       });
-      document.getElementById("btn-local-demo").addEventListener("click", () => {
-        stopLocalDemo();
-        localTimer = setInterval(() => {
-          localStep += 1;
-          const phase = localStep * 0.25;
-          renderFrame({
-            vEgo: 24.5 + 2.5 * Math.sin(phase * 0.5),
-            aEgo: 0.65 * Math.cos(phase * 0.5),
-            steeringAngleDeg: 14.0 * Math.sin(phase),
-            laneCurvature: 0.0022 * Math.sin(phase),
-            engaged: true,
-            source: "browser-demo"
-          });
-        }, 120);
+
+      document.getElementById("btn-use-render").addEventListener("click", () => {
+        hubInput.value = RENDER_DEFAULT;
+        localStorage.setItem("teslangel_hub_url", RENDER_DEFAULT);
+        refreshHealth();
+        loadCars();
+        connectWs();
       });
+
+      document.getElementById("btn-use-origin").addEventListener("click", () => {
+        hubInput.value = window.location.origin;
+        localStorage.setItem("teslangel_hub_url", window.location.origin);
+        refreshHealth();
+        loadCars();
+        connectWs();
+      });
+
+      document.getElementById("car-search").addEventListener("input", renderCars);
+      document.getElementById("btn-cars").addEventListener("click", loadCars);
+
+      document.getElementById("btn-clone").addEventListener("click", async () => {
+        const mode = document.getElementById("clone-mode").value;
+        const msgEl = document.getElementById("clone-status-msg");
+        msgEl.textContent = "Iniciando clone (" + mode + ")...";
+        try {
+          const res = await fetch(currentBase() + "/api/clone", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode })
+          });
+          const data = await res.json();
+          msgEl.textContent = res.ok ? ("Clone iniciado: " + data.mode) : (data.detail || "Clone rechazado");
+          setTimeout(refreshHealth, 1200);
+        } catch (_) {
+          msgEl.textContent = "Error al llamar /api/clone";
+        }
+      });
+
+      document.getElementById("btn-mode-city").addEventListener("click", () => setEnvMode("city"));
+      document.getElementById("btn-mode-highway").addEventListener("click", () => setEnvMode("highway"));
+      document.getElementById("btn-route-drive").addEventListener("click", startRouteDriving);
+
+      document.getElementById("btn-ev-stop").addEventListener("click", () => triggerSensorEvent("stop"));
+      document.getElementById("btn-ev-yield").addEventListener("click", () => triggerSensorEvent("yield"));
+      document.getElementById("btn-ev-school30").addEventListener("click", () => triggerSensorEvent("school30"));
+      document.getElementById("btn-ev-ped").addEventListener("click", () => triggerSensorEvent("pedestrian"));
+      document.getElementById("btn-ev-deer").addEventListener("click", () => triggerSensorEvent("animal"));
+      document.getElementById("btn-ev-light").addEventListener("click", () => triggerSensorEvent("redlight"));
+      document.getElementById("btn-ev-left").addEventListener("click", () => triggerSensorEvent("left"));
+      document.getElementById("btn-ev-right").addEventListener("click", () => triggerSensorEvent("right"));
+
       document.getElementById("btn-demo-start").addEventListener("click", async () => {
-        stopLocalDemo();
+        stopSimLoop();
         await fetch(currentBase() + "/api/demo/start", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ steps: 60, interval_ms: 150, source: "portal-demo" })
+          body: JSON.stringify({
+            steps: 140,
+            interval_ms: 150,
+            source: `backend-${camState.envMode}`,
+            mode: camState.envMode,
+          })
         });
       });
+
       document.getElementById("btn-demo-stop").addEventListener("click", async () => {
-        stopLocalDemo();
+        stopSimLoop();
         try {
           await fetch(currentBase() + "/api/demo/stop", { method: "POST" });
         } catch (_) {}
       });
-      document.getElementById("btn-cars").addEventListener("click", async () => {
-        try {
-          const res = await fetch(currentBase() + "/api/cars");
-          const data = await res.json();
-          document.getElementById("cars-summary").textContent =
-            data.opendbc_present ? (data.total_models + " modelos / " + data.total_brands + " marcas") : (data.message || "No clonado");
-        } catch (_) {
-          document.getElementById("cars-summary").textContent = "Conecta un backend FastAPI primero";
-        }
+
+      document.getElementById("btn-send-frame").addEventListener("click", async () => {
+        const res = await fetch(currentBase() + "/api/telemetry", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            vEgo: Number((camState.vEgo || 12).toFixed(2)),
+            aEgo: Number((camState.aEgo || 0.2).toFixed(2)),
+            steeringAngleDeg: Number((camState.steerDeg || 5).toFixed(2)),
+            laneCurvature: Number((camState.curvature || 0.001).toFixed(6)),
+            engaged: true,
+            mode: camState.envMode,
+            source: "frontend-post",
+            leadDistance: camState.leadDistance,
+            detections: camState.detections,
+          })
+        });
+        const data = await res.json();
+        if (data.telemetry && !routeState.driving) renderFrame(data.telemetry);
       });
 
-      refreshNodes();
+      document.getElementById("btn-latest").addEventListener("click", loadLatestTelemetry);
+
+      rebuildRoute(true);
+      refreshHealth();
+      loadCars();
+      loadLatestTelemetry();
       connectWs();
+      setInterval(refreshHealth, 10000);
     })();
   </script>
 </body>

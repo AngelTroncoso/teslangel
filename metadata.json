@@ -1,0 +1,5 @@
+{
+  "name": "Teslangel OpenPilot Cloud Hub",
+  "description": "Dynamic OpenPilot cloning, opendbc catalog, and WebSocket telemetry bridge for cloud simulation and MuJoCo.",
+  "requestFramePermissions": []
+}
