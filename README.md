@@ -8,75 +8,130 @@ app_port: 7860
 pinned: false
 ---
 
-# teslangel — un ángel al volante
+<div align="center">
 
-Arquitectura compartida 100% gratuita en la nube para ejecutar, simular y visualizar **commaai/openpilot** sin descargar decenas de gigabytes en disco local ni requerir GPU propia.
+# 🚗 Teslangel — OpenPilot Cloak & Cloud Hub
 
-## Arquitectura compartida en la nube
+**Un ángel al volante · Arquitectura cloud `$0/mes` para simular, enmascarar y visualizar `commaai/openpilot` en tiempo real**
 
-| Capa | Plataforma gratuita | Rol en la arquitectura | Límites clave |
-| :--- | :--- | :--- | :--- |
-| **Código y Orquestación** | **GitHub** (`AngelTroncoso/teslangel`, rama `main`) | Almacena el servidor web, scripts de clonado dinámico, notebooks GPU, bridge de MuJoCo y workflows CI/CD (nunca el repo completo de `openpilot`). | Repositorio ligero (< 5 MB) |
-| **Registro de Contenedores** | **GHCR** (`ghcr.io/angeltroncoso/teslangel-openpilot:latest`) | Imagen Ubuntu 24.04 compilada automáticamente desde GitHub Actions con `docker/build-push-action`. | `ubuntu-latest` con limpieza de disco previa |
-| **Hub Web & Telemetría** | **Hugging Face Spaces** (`AngelGabrielTroncoso/teslangel-openpilot`, `sdk: static`) + **Render/Koyeb Free** (`app/server.py`, puerto `7860`) | HF Static Space publica el portal web en `$0` (HF `cpu-basic` Docker requiere PRO -> `402`); Render/Koyeb Free o un túnel `trycloudflare.com` en Colab/Kaggle ejecutan FastAPI + WebSocket (`/ws/telemetry`, `/api/telemetry`, `/api/cars`). | HF Static gratis; Render/Koyeb 512 MB RAM sin tarjeta |
-| **Cómputo GPU & MetaDrive** | **Google Colab** (`notebooks/openpilot_colab_gpu.ipynb`) y **Kaggle** (`angeltroncoso/teslangel-openpilot-metadrive-gpu`) | Clonan `commaai/openpilot` dinámicamente (`--filter=blob:none`), compilan con `scons -u`, ejecutan el puente MetaDrive y emiten telemetría JSON al hub WebSocket (o levantan su propio hub vía `cloudflared`). | Colab: T4 16 GB VRAM · Kaggle: T4/P100 (`/tmp/openpilot` para respetar 20 GB en `/kaggle/working`) |
-| **Simulación Física Local** | **MuJoCo Studio Bridge** (`robotics_bridge/`) | Suscriptor WebSocket / UDP (`127.0.0.1:9877`) que traduce la telemetría de OpenPilot (`vEgo`, `aEgo`, `steeringAngleDeg`, `laneCurvature`, `engaged`) a un vehículo articulado de 4 ruedas en `mujoco>=4.0.1`. | Venv aislado fuera de OneDrive (`C:\Users\angel\.venvs\mujoco-studio`) |
-| **Portal Web Estático** | **GitHub Pages** (`docs/index.html`) | Consola web gratuita conectada por CORS/WSS a Hugging Face Spaces, Render, Koyeb o túneles `trycloudflare.com`, con lanzadores 1-clic a Colab/Kaggle. | Estático CDN global ($0) |
-| **Mirrors Web Docker** | **Render Free** (`render.yaml`) & **Koyeb Free** (`docker/Dockerfile.lite`) | Réplicas ligeras (~220 MB, sin clonado en boot) listas para respaldo 1-clic sin tarjeta de crédito. | 512 MB RAM (sleep por inactividad) |
-| **Monitor Keep-Alive** | **GitHub Actions Cron** (`.github/workflows/keepalive-monitor.yml`) | Sondea `/health` cada 6 h en HF Space y mirrors gratuitos para mantener disponibilidad. | 100% gratis en repo público |
-| **Desarrollo en la Nube** | **GitHub Codespaces** (`.devcontainer/devcontainer.json`) | Entorno Ubuntu 24.04 con Docker-in-Docker, Python 3.12 y Git LFS listo para compilar o depurar el contenedor. | 120 core-hours/mes |
+![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![OpenPilot Cloak](https://img.shields.io/badge/OpenPilot_Cloak-Cloud_Hub-0EA5E9?style=for-the-badge&logo=icloud&logoColor=white)
+![WebSocket Telemetry](https://img.shields.io/badge/WebSocket-60_FPS_Telemetry-10B981?style=for-the-badge&logo=socketdotio&logoColor=white)
+![Free Tier](https://img.shields.io/badge/Cost-%240%2Fmes_Vercel_%2B_Render-000000?style=for-the-badge&logo=vercel&logoColor=white)
+![Colab & Kaggle](https://img.shields.io/badge/GPU-Colab_T4_%26_Kaggle-F9AB00?style=for-the-badge&logo=googlecolab&logoColor=black)
+![MuJoCo Bridge](https://img.shields.io/badge/Physics-MuJoCo_4.x_Bridge-6366F1?style=for-the-badge)
+![Tests Passing](https://img.shields.io/badge/Tests-8_Passing-22C55E?style=for-the-badge&logo=checkmarx&logoColor=white)
+
+<br />
+
+<p>
+  <img
+    src="src/assets/images/teslangel_openpilot_banner_1798165711946.jpg"
+    alt="Teslangel OpenPilot Cloak — Cámara Frontal Óptica, Trayectoria ADAS y Entorno Urbano"
+    width="100%"
+  />
+</p>
+
+</div>
+
+---
+
+## Qué es **OpenPilot Cloak** del Hub
+
+**OpenPilot Cloak** es la capa de encapsulamiento y desacoplamiento en la nube de **Teslangel**: mantiene el repositorio y el servidor web en menos de unos pocos megabytes mientras delega el código pesado de `commaai/openpilot` a clonados bajo demanda (`--filter=blob:none`, `GIT_LFS_SKIP_SMUDGE=1`) en GPU efímeras o contenedores aislados.
+
+Al mismo tiempo, el **OpenPilot Cloak Hub** (`server.ts` + `docs/`) actúa como **proxy HTTPS/WSS y cabina de observación unificada**:
+
+- Oculta la complejidad de infraestructura y protege la ingesta de telemetría mediante token `INGEST_TOKEN` (validación en tiempo constante `timingSafeEqual`) y lista blanca explícita de CORS.
+- Permite operar el sistema desde un portal estático **Vercel / GitHub Pages** conectado a **Render Free**, **Koyeb**, **Google Colab** o **Kaggle**, sin exponer credenciales en el navegador ni descargar decenas de gigabytes en disco local.
+
+---
+
+## Últimos avances implementados
+
+| Área | Avance | Descripción técnica |
+| :--- | :--- | :--- |
+| **Cámara Frontal Óptica** | Renderizador 60 FPS sin dependencias ([`docs/js/dashcam-renderer.js`](docs/js/dashcam-renderer.js)) | Reemplaza el estilo arcade por iluminación atmosférica fotográfica, edificios y casas en **perspectiva 3D real**, aceras con solera, asfalto con grano mineral y huellas de rodadura, vehículos con acabados metálicos y luces de freno con reflejo, capó del vehículo ego, limpiaparabrisas en lluvia y viñeta óptica de 120° FOV. |
+| **Física, Clima & Seguridad** | Motor cinemático y métricas en vivo ([`docs/js/sim-physics.js`](docs/js/sim-physics.js)) | Controlador bicicleta cinemático (`stepBicycleController`) con límite de confort lateral en curva, presets climáticos (**Despejado** `μ=0.88`, **Lluvia** `μ=0.54`, **Niebla** `μ=0.68`, **Noche** `μ=0.82`), cálculo de **TTC** (*Time-to-Collision*) y barra física de frenado proyectada sobre el asfalto. |
+| **Navegación Urbana & Señaléticas** | Ciudad multi-cuadra A → B y Autopista | Grafo curvo con rotonda central, manubrio continuamente visible y suavizado a 60 FPS sin cortes ni apagones en giros, obediencia activa a **PARE**, **Ceda el Paso**, **Zona Escolar 30**, **Semáforo en Rojo**, **Cruce Peatonal** y **Fauna / Venado**. |
+| **Replay Determinista (`.json`)** | Grabación y depuración cliente sin BD | Grabador circular en memoria (`createSessionRecorder`) con exportación/importación `.json`, validación de esquemas y *scrubber* cuadro a cuadro + bitácora de decisiones del planificador. |
+| **Seguridad & Resiliencia Hub** | Backend Node.js / Express + WS ([`server.ts`](server.ts)) | Autenticación `INGEST_TOKEN` para `POST /api/telemetry`, `/api/demo/*`, `/api/clone` y publishers WebSocket; reconexión con *backoff* exponencial, medición **WS RTT** (`ping/pong`), aviso de *cold-start* en Render Free y polling HTTP automático de respaldo. |
+| **Interfaz Limpia** | Filtros desplegables & Diagnóstico colapsable | Controles principales (Play/Detener) siempre accesibles, señaléticas y acciones agrupadas en menús desplegables y panel colapsable de diagnóstico y telemetría. |
+
+---
+
+## Arquitectura compartida 100% gratuita (`$0 / mes`)
 
 ```text
-  [Google Colab / Kaggle GPU] ──(MetaDrive + OpenPilot)──▶ WSS / POST /api/telemetry
-                                                                    │
-                                                                    ▼
-  [GitHub (main)] ──(Actions CI/CD)──▶ [GHCR] & [HF Spaces :7860 (FastAPI + noVNC)]
-                                                                    │
-                                                                    ▼
-                                        [MuJoCo Studio Local Bridge (UDP 9877 / WS)]
+  [Google Colab / Kaggle GPU] ──(MetaDrive + OpenPilot Cloak)──▶ WSS / POST /api/telemetry (Bearer INGEST_TOKEN)
+                                                                           │
+                                                                           ▼
+  [GitHub (main)] ──(Vercel / Pages / Actions)──▶ [Teslangel Hub: server.ts (:3000 / :7860) + docs/]
+                                                                           │
+                                                                           ▼
+                                              [MuJoCo Studio Local Bridge (UDP 9877 / WS Subscriber)]
 ```
 
-## Clonado dinámico de `commaai/openpilot`
+| Capa | Plataforma gratuita | Rol en la arquitectura | Configuración |
+| :--- | :--- | :--- | :--- |
+| **Portal Web Estático** | **Vercel** & **GitHub Pages** | Sirve `docs/` a 60 FPS con CDN global y reescribe `/api/*` y `/health` hacia el hub en Render. | [`vercel.json`](vercel.json) · [`.github/workflows/pages.yml`](.github/workflows/pages.yml) |
+| **Hub WebSocket & API** | **Render Free** (Node 22 Docker) | Ejecuta `server.ts` compilado (`dist/server.js`), sirviendo `/` estático, REST API y `/ws/telemetry`. | [`render.yaml`](render.yaml) · [`docker/Dockerfile.lite`](docker/Dockerfile.lite) |
+| **Cómputo GPU & MetaDrive** | **Google Colab** & **Kaggle** | Clonan `commaai/openpilot` en modo ligero, compilan con `scons -u` y envían telemetría al hub. | [`notebooks/openpilot_colab_gpu.ipynb`](notebooks/openpilot_colab_gpu.ipynb) · [`notebooks/openpilot_kaggle_gpu.ipynb`](notebooks/openpilot_kaggle_gpu.ipynb) |
+| **Simulación Física 3D** | **MuJoCo Studio Bridge** | Suscriptor WebSocket / UDP (`127.0.0.1:9877`) que mueve un vehículo articulado de 4 ruedas en `mujoco>=4.0.1`. | [`robotics_bridge/`](robotics_bridge/) |
+| **Contenedor Completo & Keep-Alive** | **GHCR** & **GitHub Actions** | Publica imagen Ubuntu 24.04 en `ghcr.io/angeltroncoso/teslangel-openpilot:latest` y sondea `/health` cada 6 h. | [`.github/workflows/docker-ghcr.yml`](.github/workflows/docker-ghcr.yml) · [`.github/workflows/keepalive-monitor.yml`](.github/workflows/keepalive-monitor.yml) |
 
-Para mantener el repositorio rápido y compatible con entornos de disco limitado (Windows OneDrive, Kaggle y HF Spaces), `commaai/openpilot` **no se incluye** dentro de este repositorio; se clona bajo demanda mediante [`scripts/clone_openpilot.sh`](scripts/clone_openpilot.sh):
+---
 
-- `light` (por defecto en Docker/HF Spaces): `GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --filter=blob:none https://github.com/commaai/openpilot.git` (~150–300 MB).
-- `sim` (recomendado en Colab/Kaggle): `git clone --filter=blob:none --recurse-submodules --also-filter-submodules ...` (en Kaggle usar `--shallow` hacia `/tmp/openpilot`).
-- `full`: clonado completo con submódulos y `git lfs pull` (solo en máquinas con >= 15 GB libres).
+## Clonado dinámico (`scripts/clone_openpilot.sh`) y variables de entorno
 
-Variables de entorno soportadas por el contenedor ([`Dockerfile`](Dockerfile) y [`docker/entrypoint.sh`](docker/entrypoint.sh)):
+Para mantener el proyecto ágil y compatible con cuotas gratuitas, `commaai/openpilot` se obtiene bajo demanda con [`scripts/clone_openpilot.sh`](scripts/clone_openpilot.sh):
 
-- `PORT` (por defecto `7860`): puerto HTTP/WebSocket expuesto por `uvicorn app.server:app`.
-- `OPENPILOT_DIR` (por defecto `/opt/openpilot`): directorio donde reside o se clona `openpilot`.
-- `OPENPILOT_CLONE_MODE` (por defecto `light`): modo pasado a `scripts/clone_openpilot.sh`.
-- `AUTO_CLONE_ON_START` (`1` por defecto): ejecuta `scripts/clone_openpilot.sh` al arrancar si `${OPENPILOT_DIR}/.git` no existe.
-- `ALLOW_RUNTIME_CLONE` (`1` en contenedor): habilita el endpoint `POST /api/clone` desde el dashboard web.
-- `ENABLE_NOVNC` (`0` por defecto): si es `1`, inicia `Xvfb`, `x11vnc` y `novnc`/`websockify` en el puerto `6080` con OpenGL por software (`LIBGL_ALWAYS_SOFTWARE=1`).
+- `light` *(por defecto)*: `GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --filter=blob:none https://github.com/commaai/openpilot.git` (~150–300 MB).
+- `sim` *(Colab/Kaggle)*: clonado filtrado con submódulos necesarios para MetaDrive/simulación (`/tmp/openpilot` recomendado en Kaggle).
+- `full`: árbol completo con `git lfs pull` (solo entornos con >= 15 GB libres).
 
-## Ejecución rápida con Docker / GHCR
+Variables principales documentadas en [`.env.example`](.env.example):
+
+- `PORT`: puerto HTTP/WS (`3000` en desarrollo local, `7860` en contenedor Docker/Render).
+- `INGEST_TOKEN`: token secreto opcional; cuando está definido, protege ingesta REST, control demo/clonado y publishers WebSocket.
+- `ALLOWED_ORIGINS` / `PUBLIC_WS_URL`: orígenes CORS permitidos y URL pública WebSocket anunciada en `GET /api/config`.
+- `OPENPILOT_DIR`, `OPENPILOT_CLONE_MODE`, `AUTO_CLONE_ON_START`, `ALLOW_RUNTIME_CLONE`: control del ciclo de clonado de OpenPilot Cloak.
+
+---
+
+## Inicio rápido local, pruebas y Docker
 
 ```bash
-# Ejecutar imagen publicada en GHCR
-docker run --rm -p 7860:7860 ghcr.io/angeltroncoso/teslangel-openpilot:latest
+# 1. Instalar dependencias y arrancar el Hub en desarrollo (puerto 3000)
+npm install
+npm run dev
 
-# Construcción local ligera (sin clonar openpilot durante el build)
-docker build --build-arg CLONE_ON_BUILD=none -t teslangel-openpilot .
-docker run --rm -p 7860:7860 -e AUTO_CLONE_ON_START=0 teslangel-openpilot
+# 2. Verificación de tipos y suite automatizada (8 tests: seguridad, WS, física, TTC y replay)
+npm run lint
+npm test
+
+# 3. Compilar y ejecutar en modo producción
+npm run build
+npm start
 ```
 
-## Despliegue automático (GitHub Actions + Hugging Face)
+### Ejecución ligera con Docker (`Dockerfile.lite`)
 
-1. **GHCR** ([`.github/workflows/docker-ghcr.yml`](.github/workflows/docker-ghcr.yml)): en cada `push` a `main`/`master` (o disparo manual), libera espacio en `ubuntu-latest` (elimina `.NET`, `Android SDK`, `GHC`, `CodeQL` y swap), construye la imagen con Buildx y la publica en `ghcr.io/angeltroncoso/teslangel-openpilot:latest` usando `GITHUB_TOKEN`.
-2. **Hugging Face Spaces** ([`.github/workflows/sync-huggingface.yml`](.github/workflows/sync-huggingface.yml)): sincroniza automáticamente el portal estático (`docs/index.html` -> `index.html`) hacia `AngelGabrielTroncoso/teslangel-openpilot` (`sdk: static` gratuito) cuando está configurado `secrets.HF_TOKEN` en GitHub.
-3. **Kaggle Notebook GPU**: publicado en [`angeltroncoso/teslangel-openpilot-metadrive-gpu`](https://www.kaggle.com/code/angeltroncoso/teslangel-openpilot-metadrive-gpu) desde [`notebooks/openpilot_kaggle_gpu.ipynb`](notebooks/openpilot_kaggle_gpu.ipynb).
-4. **GitHub Pages** ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)): publica `docs/index.html` en `https://angeltroncoso.github.io/teslangel/` como portal multi-cloud gratuito.
-5. **Render / Koyeb (Backends Docker WebSocket gratuitos sin tarjeta)**: usa [`render.yaml`](render.yaml) (apunta a [`docker/Dockerfile.lite`](docker/Dockerfile.lite)) o la imagen pública `ghcr.io/angeltroncoso/teslangel-openpilot:latest` con `AUTO_CLONE_ON_START=0`.
+```bash
+docker build -f docker/Dockerfile.lite -t teslangel-openpilot-hub .
+docker run --rm -p 7860:7860 -e PORT=7860 -e INGEST_TOKEN=mi-token-seguro teslangel-openpilot-hub
+```
+
+---
 
 ## Estructura del proyecto
 
-- [`app/`](app/): servidor FastAPI + dashboard web + hub WebSocket (`/health`, `/api/cars`, `/api/clone`, `/api/telemetry`, `/ws/telemetry`).
-- [`docker/entrypoint.sh`](docker/entrypoint.sh) y [`Dockerfile`](Dockerfile): contenedor Ubuntu 24.04 compatible con usuario no-root UID `1000` en Hugging Face Spaces.
-- [`scripts/`](scripts/): utilidades de clonado dinámico (`clone_openpilot.sh`) e inspección de hardware/disco (`check_openpilot_env.py`).
-- [`notebooks/`](notebooks/): cuadernos listos para Google Colab y Kaggle GPU con envío de telemetría en vivo.
-- [`robotics_bridge/`](robotics_bridge/): adaptador de telemetría OpenPilot y escena procedural `MjSpec` para MuJoCo Studio.
-- [`tests/`](tests/): pruebas unitarias del servidor FastAPI, scripts y adaptador/escena MuJoCo.
+- [`server.ts`](server.ts): Hub Node.js/Express + WebSocket (`createHubServer`, validación de telemetría, auth `INGEST_TOKEN`, CORS y servidor estático de `docs/`).
+- [`docs/`](docs/): Portal web estático sin *bundler* (`index.html`, [`js/dashcam-renderer.js`](docs/js/dashcam-renderer.js), [`js/sim-physics.js`](docs/js/sim-physics.js)).
+- [`tests/hub.test.ts`](tests/hub.test.ts): Pruebas integrales de seguridad, WebSockets, física vehicular, TTC y validación de sesiones `.json`.
+- [`scripts/`](scripts/): Clonado dinámico [`clone_openpilot.sh`](scripts/clone_openpilot.sh) para entornos ligeros y GPU efímeras.
+- [`notebooks/`](notebooks/): Cuadernos GPU listos para Google Colab y Kaggle.
+- [`robotics_bridge/`](robotics_bridge/): Adaptador UDP/WS y escena `MjSpec` para MuJoCo Studio.
+- [`docker/`](docker/), [`render.yaml`](render.yaml), [`vercel.json`](vercel.json): Despliegue gratuito multi-nube.
+- [`app/`](app/): Respaldo heredado del servidor Python/FastAPI para entornos Python dedicados.
